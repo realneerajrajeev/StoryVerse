@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { createCpuOpponent } from '../engine/cpuEngine';
 import { dealStarterOptions, resolveVoteWinner } from '../engine/starterEngine';
 import { createInitialGameplayState } from '../engine/turnEngine';
 import { VOTE_DURATION_SECONDS } from '../services/realtime';
@@ -18,6 +19,9 @@ export interface GameStore {
   soloPlayers: Player[];
   soloSettings: PartySettings;
   soloGameplay: GameplayState | null;
+  usedCpuTemplateIds: string[];
+  updateSoloSettings: (partial: Partial<PartySettings>) => void;
+  recordCpuTemplateUsed: (templateId: string) => void;
   startSoloVote: (soloPlayer?: Player) => void;
   castSoloVote: (playerId: string, starterId: string) => void;
   resolveSoloVote: () => void;
@@ -33,27 +37,44 @@ export const useGameStore = create<GameStore>((set, get) => ({
   soloPlayers: [],
   soloSettings: { ...DEFAULT_PARTY_SETTINGS },
   soloGameplay: null,
+  usedCpuTemplateIds: [],
+
+  updateSoloSettings: (partial) =>
+    set((state) => ({
+      soloSettings: {
+        ...state.soloSettings,
+        ...partial,
+      },
+    })),
+
+  recordCpuTemplateUsed: (templateId) =>
+    set((state) => ({
+      usedCpuTemplateIds: state.usedCpuTemplateIds.includes(templateId)
+        ? state.usedCpuTemplateIds
+        : [...state.usedCpuTemplateIds, templateId],
+    })),
 
   startSoloVote: (soloPlayer) => {
-    const players: Player[] = soloPlayer
-      ? [{ ...soloPlayer, isHost: true, points: 0 }]
-      : [
-          {
-            id: 'solo-player',
-            name: 'Solo Player',
-            avatarType: 'preset',
-            avatarValue: 'astronaut',
-            isHost: true,
-            isReady: true,
-            points: 0,
-          },
-        ];
+    const humanPlayer: Player = soloPlayer
+      ? { ...soloPlayer, isHost: true, isReady: true, points: 0 }
+      : {
+          id: 'solo-player',
+          name: 'Solo Player',
+          avatarType: 'preset',
+          avatarValue: 'astronaut',
+          isHost: true,
+          isReady: true,
+          points: 0,
+        };
+
+    const players: Player[] = [humanPlayer, createCpuOpponent()];
 
     set({
       mode: '1v1-cpu',
       openingSentence: null,
       soloPlayers: players,
       soloGameplay: null,
+      usedCpuTemplateIds: [],
       soloVoteState: {
         options: dealStarterOptions(4),
         votesByPlayer: {},
@@ -86,6 +107,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     if (!current || current.isResolved) return;
     const { winner, wasTie } = resolveVoteWinner(current.options, current.votesByPlayer);
     const { soloPlayers, soloSettings } = get();
+    const initialGameplay = createInitialGameplayState(soloPlayers, soloSettings);
+    const orderedSoloGameplay: GameplayState = {
+      ...initialGameplay,
+      // In 1v1 vs CPU mode, human always takes Turn 1 and StoryBot CPU responds on Turn 2
+      turnOrder: soloPlayers.map((p) => p.id),
+    };
     set({
       openingSentence: winner,
       soloVoteState: {
@@ -94,7 +121,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         wasTie,
         isResolved: true,
       },
-      soloGameplay: createInitialGameplayState(soloPlayers, soloSettings),
+      soloGameplay: orderedSoloGameplay,
     });
   },
 
@@ -117,5 +144,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       soloVoteState: null,
       soloPlayers: [],
       soloGameplay: null,
+      usedCpuTemplateIds: [],
     }),
 }));

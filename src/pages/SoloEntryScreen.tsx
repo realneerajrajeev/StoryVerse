@@ -1,5 +1,6 @@
 import React from 'react';
 import { AvatarDisplay } from '../components/AvatarDisplay';
+import { PartySettingsPanel } from '../components/PartySettingsPanel';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
@@ -10,7 +11,7 @@ import { usePlayerStore } from '../store/usePlayerStore';
 export const SoloEntryScreen: React.FC = () => {
   const { name, avatarType, presetAvatarId, uploadedAvatarDataUrl, toPlayer } = usePlayerStore();
   const setActiveScreen = useNavigationStore((state) => state.setActiveScreen);
-  const startSoloVote = useGameStore((state) => state.startSoloVote);
+  const { soloSettings, updateSoloSettings, startSoloVote } = useGameStore();
 
   const handleStartVote = () => {
     startSoloVote(toPlayer(true));
@@ -79,6 +80,14 @@ export const SoloEntryScreen: React.FC = () => {
                 STORYBOT CPU
               </span>
             </div>
+          </div>
+
+          <div className="mt-6 text-left">
+            <PartySettingsPanel
+              settings={soloSettings}
+              isHost={true}
+              onChange={updateSoloSettings}
+            />
           </div>
 
           <div className="mt-6">

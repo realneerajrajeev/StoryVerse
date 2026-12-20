@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { AvatarDisplay } from '../components/AvatarDisplay';
 import { CommitTimeline } from '../components/CommitTimeline';
 import { HostConsole } from '../components/HostConsole';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { CPU_PLAYER_ID, generateCpuResponse } from '../engine/cpuEngine';
 import {
   advanceToNextTurnOrRoundEnd,
   scoreTurnSubmission,
@@ -36,6 +38,8 @@ export const GameplayScreen: React.FC = () => {
     soloGameplay,
     soloPlayers,
     soloSettings,
+    usedCpuTemplateIds,
+    recordCpuTemplateUsed,
     setSoloGameplay,
     resetGame,
   } = useGameStore();
@@ -85,6 +89,83 @@ export const GameplayScreen: React.FC = () => {
       ? gameplay.turnOrder[gameplay.currentTurnIndex] ?? null
       : null;
   const activePlayer = players.find((p) => p.id === activePlayerId) ?? null;
+  const isCpuTurn = Boolean(
+    isSolo &&
+      gameplay &&
+      activePlayer &&
+      activePlayer.id === CPU_PLAYER_ID &&
+      (gameplay.phase === 'word-decision' || gameplay.phase === 'active-turn'),
+  );
+
+  // Automatic local StoryBot CPU turn execution (~1s thinking pause, cancelled cleanly on unmount)
+  useEffect(() => {
+    if (!isCpuTurn || !gameplay || !activePlayer) return;
+
+    const timeoutId = window.setTimeout(() => {
+      const lastSentence =
+        [...gameplay.commits]
+          .reverse()
+          .find((c) => c.sentence.trim().length > 0)?.sentence ?? '';
+
+      const cpuResult = generateCpuResponse({
+        previousSentence: lastSentence,
+        openingSentence: activeOpener?.text ?? '',
+        assignedWord: gameplay.rolledWord,
+        usedTemplateIds: usedCpuTemplateIds,
+      });
+
+      recordCpuTemplateUsed(cpuResult.templateId);
+
+      const scored = scoreTurnSubmission({
+        sentence: cpuResult.sentence,
+        wordDecision: cpuResult.wordDecision,
+        assignedWord: gameplay.rolledWord,
+        timedOut: false,
+      });
+
+      const cpuCommit: StoryCommit = {
+        id: `commit-r${gameplay.round}-t${gameplay.currentTurnIndex + 1}-${Date.now()}`,
+        round: gameplay.round,
+        turnNumber: gameplay.currentTurnIndex + 1,
+        playerId: activePlayer.id,
+        playerName: activePlayer.name,
+        avatarType: activePlayer.avatarType,
+        avatarValue: activePlayer.avatarValue,
+        sentence: cpuResult.sentence,
+        assignedWord: gameplay.rolledWord,
+        wordDecision: cpuResult.wordDecision,
+        wordUsed: scored.wordUsed,
+        pointsDelta: scored.pointsDelta,
+        timedOut: false,
+        createdAt: Date.now(),
+      };
+
+      const updatedPlayers = players.map((p) =>
+        p.id === activePlayer.id ? { ...p, points: p.points + scored.pointsDelta } : p,
+      );
+
+      const withCommit: GameplayState = {
+        ...gameplay,
+        commits: [...gameplay.commits, cpuCommit],
+      };
+      const nextGameplay = advanceToNextTurnOrRoundEnd(withCommit, settings);
+      setSoloGameplay(nextGameplay, updatedPlayers);
+    }, 1000);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [
+    isCpuTurn,
+    gameplay,
+    activePlayer,
+    activeOpener?.text,
+    usedCpuTemplateIds,
+    recordCpuTemplateUsed,
+    players,
+    settings,
+    setSoloGameplay,
+  ]);
 
   const persistUpdate = (nextGameplay: GameplayState, nextPlayers: Player[]) => {
     if (isSolo) {
@@ -147,7 +228,10 @@ export const GameplayScreen: React.FC = () => {
 
   const handleNextRound = () => {
     if (!gameplay || !isHost || gameplay.phase !== 'round-end') return;
-    const nextGameplay = startNextRoundState(gameplay, players, settings);
+    const rawNext = startNextRoundState(gameplay, players, settings);
+    const nextGameplay: GameplayState = isSolo
+      ? { ...rawNext, turnOrder: players.map((p) => p.id) }
+      : rawNext;
     persistUpdate(nextGameplay, players);
   };
 
@@ -245,8 +329,41 @@ export const GameplayScreen: React.FC = () => {
         <CommitTimeline commits={gameplay?.commits ?? []} />
       </main>
 
-      {/* Bottom Fixed Area: Host Console OR Strict Non-Host VIEW-ONLY Status Bar */}
-      {gameplay && isHost && (
+      {/* Bottom Fixed Area: CPU Thinking Bar, Host Console, OR Strict Non-Host VIEW-ONLY Status Bar */}
+      {gameplay && isCpuTurn && (
+        <aside
+          aria-label="StoryBot CPU thinking"
+          data-testid="cpu-thinking-bar"
+          className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-electric-cyan bg-space-black/95 px-4 py-4 backdrop-blur-[3px] sm:px-6"
+        >
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <AvatarDisplay
+                avatarType="preset"
+                avatarValue="robot"
+                alt="StoryBot CPU avatar"
+                sizeClass="w-10 h-10"
+              />
+              <div className="space-y-1">
+                <p className="font-pixel text-xs sm:text-sm uppercase tracking-wider text-electric-cyan">
+                  STORYBOT CPU IS THINKING...
+                </p>
+                {gameplay.rolledWord && (
+                  <p className="font-silk text-xs sm:text-sm text-sky-glow">
+                    Rolled Word: <strong>{gameplay.rolledWord.word.toUpperCase()}</strong> &mdash;{' '}
+                    {gameplay.rolledWord.definition}
+                  </p>
+                )}
+              </div>
+            </div>
+            <span className="border border-electric-cyan/70 bg-midnight-navy px-2.5 py-1 font-pixel text-[0.55rem] uppercase text-pure-white">
+              1V1 AUTO-TURN
+            </span>
+          </div>
+        </aside>
+      )}
+
+      {gameplay && isHost && !isCpuTurn && (
         <HostConsole
           gameplay={gameplay}
           activePlayer={activePlayer}
