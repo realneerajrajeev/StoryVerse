@@ -10,7 +10,7 @@ export interface GameTab {
 
 export type GameMode = '1v1-cpu' | 'group-party' | 'join-party';
 
-export type AppScreen = 'landing' | 'lobby' | 'solo-1v1';
+export type AppScreen = 'landing' | 'lobby' | 'solo-1v1' | 'voting';
 
 export interface EntryModalState {
   isOpen: boolean;
@@ -66,3 +66,14 @@ export type JoinPartyErrorCode =
 export type JoinPartyResult =
   | { ok: true; lobby: PartyLobby }
   | { ok: false; code: JoinPartyErrorCode; message: string };
+
+export interface StartGateStatus {
+  readyCount: number;
+  totalPlayers: number;
+  canStart: boolean;
+  blockReason: string | null;
+}
+
+export type StartGameResult =
+  | { ok: true; lobby: PartyLobby }
+  | { ok: false; reason: string };

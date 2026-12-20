@@ -5,7 +5,7 @@ import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
 import { MAX_LOBBY_PLAYERS } from '../services/realtime';
-import { useLobbyStore } from '../store/useLobbyStore';
+import { evaluateStartGate, useLobbyStore } from '../store/useLobbyStore';
 import { useNavigationStore } from '../store/useNavigationStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 
@@ -15,7 +15,7 @@ function formatPartyCode(code: string): string {
 }
 
 export const LobbyScreen: React.FC = () => {
-  const { lobby, updateSettings, leaveLobby } = useLobbyStore();
+  const { lobby, updateSettings, toggleReady, startGame, leaveLobby } = useLobbyStore();
   const currentPlayerId = usePlayerStore((state) => state.id);
   const setActiveScreen = useNavigationStore((state) => state.setActiveScreen);
 
@@ -33,11 +33,21 @@ export const LobbyScreen: React.FC = () => {
     return () => clearCopyTimer();
   }, [clearCopyTimer]);
 
+  // Synchronized transition: advance all connected players when host starts the game
+  useEffect(() => {
+    if (lobby?.status === 'in-progress') {
+      setActiveScreen('voting');
+    }
+  }, [lobby?.status, setActiveScreen]);
+
   if (!lobby) {
     return null;
   }
 
   const isHost = lobby.hostId === currentPlayerId;
+  const currentPlayer = lobby.players.find((p) => p.id === currentPlayerId);
+  const isCurrentPlayerReady = Boolean(currentPlayer?.isReady);
+  const startGate = evaluateStartGate(lobby);
 
   const handleCopyCode = async () => {
     try {
@@ -58,6 +68,13 @@ export const LobbyScreen: React.FC = () => {
   const handleBack = async () => {
     await leaveLobby(currentPlayerId);
     setActiveScreen('landing');
+  };
+
+  const handleStartGame = async () => {
+    const result = await startGame(currentPlayerId);
+    if (result.ok) {
+      setActiveScreen('voting');
+    }
   };
 
   return (
@@ -106,59 +123,111 @@ export const LobbyScreen: React.FC = () => {
 
       {/* Main 2-Column Layout (65% / 35% desktop, stacked on mobile) */}
       <main className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[1.85fr_1fr] lg:px-8">
-        {/* Left: Player Roster Grid */}
+        {/* Left: Player Roster Grid + Ready & Start Controls */}
         <section
           aria-label="Player roster"
-          className="pixel-frame flex flex-col gap-4 bg-midnight-navy/85 p-5"
+          className="pixel-frame flex flex-col justify-between gap-5 bg-midnight-navy/85 p-5"
         >
-          <div className="flex items-center justify-between border-b-2 border-slate-pillar pb-3">
-            <h1 className="flex items-center gap-2 font-pixel text-xs sm:text-sm uppercase tracking-wider text-pure-white">
-              <PixelStarIcon className="h-4 w-4 text-electric-cyan" />
-              <span>PARTY LOBBY</span>
-            </h1>
-            <span className="font-silk text-xs text-muted-star">
-              {isHost ? 'YOU ARE HOST' : 'VIEW-ONLY SETTINGS'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {lobby.players.map((player) => (
-              <div
-                key={player.id}
-                className="flex items-center justify-between gap-3 border-2 border-slate-pillar bg-space-black/80 p-3"
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-pillar pb-3">
+              <h1 className="flex items-center gap-2 font-pixel text-xs sm:text-sm uppercase tracking-wider text-pure-white">
+                <PixelStarIcon className="h-4 w-4 text-electric-cyan" />
+                <span>PARTY LOBBY</span>
+              </h1>
+              <span
+                data-testid="lobby-ready-counter"
+                className={`border px-2.5 py-1 font-pixel text-[0.6rem] uppercase ${
+                  startGate.canStart
+                    ? 'border-success-mint bg-success-mint/15 text-success-mint'
+                    : 'border-slate-pillar bg-space-black/80 text-electric-cyan'
+                }`}
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <AvatarDisplay
-                    avatarType={player.avatarType}
-                    avatarValue={player.avatarValue}
-                    alt={`${player.name} avatar`}
-                    sizeClass="w-12 h-12"
-                  />
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate font-silk text-sm sm:text-base font-bold text-pure-white">
-                        {player.name}
-                      </span>
-                      {player.isHost && (
-                        <span className="border border-sky-glow bg-sky-glow/20 px-1.5 py-0.5 font-pixel text-[0.5rem] uppercase text-sky-glow">
-                          HOST
+                {startGate.readyCount} / {startGate.totalPlayers} READY
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {lobby.players.map((player) => (
+                <div
+                  key={player.id}
+                  className="flex items-center justify-between gap-3 border-2 border-slate-pillar bg-space-black/80 p-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AvatarDisplay
+                      avatarType={player.avatarType}
+                      avatarValue={player.avatarValue}
+                      alt={`${player.name} avatar`}
+                      sizeClass="w-12 h-12"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate font-silk text-sm sm:text-base font-bold text-pure-white">
+                          {player.name}
                         </span>
-                      )}
+                        {player.isHost && (
+                          <span className="border border-sky-glow bg-sky-glow/20 px-1.5 py-0.5 font-pixel text-[0.5rem] uppercase text-sky-glow">
+                            HOST
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <span
-                  className={`shrink-0 border px-2 py-1 font-pixel text-[0.55rem] uppercase ${
-                    player.isReady
-                      ? 'border-success-mint bg-success-mint/15 text-success-mint'
-                      : 'border-slate-pillar bg-midnight-navy text-muted-star'
-                  }`}
+                  <span
+                    className={`shrink-0 border px-2 py-1 font-pixel text-[0.55rem] uppercase ${
+                      player.isReady
+                        ? 'border-success-mint bg-success-mint/15 text-success-mint'
+                        : 'border-slate-pillar bg-midnight-navy text-muted-star'
+                    }`}
+                  >
+                    {player.isReady ? 'READY' : 'WAITING...'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Bottom Action Area: READY UP / UNREADY + Host-Only START GAME */}
+          <div className="space-y-3 border-t-2 border-slate-pillar pt-4">
+            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+              <PixelButton
+                variant={isCurrentPlayerReady ? 'ghost' : 'secondary'}
+                onClick={() => void toggleReady(currentPlayerId)}
+                className="w-full sm:flex-1 py-3.5"
+              >
+                {isCurrentPlayerReady ? 'UNREADY' : 'READY UP'}
+              </PixelButton>
+
+              {isHost ? (
+                <PixelButton
+                  variant="primary"
+                  disabled={!startGate.canStart}
+                  onClick={() => void handleStartGame()}
+                  className="w-full sm:flex-1 py-3.5"
                 >
-                  {player.isReady ? 'READY' : 'WAITING...'}
-                </span>
-              </div>
-            ))}
+                  START GAME
+                </PixelButton>
+              ) : (
+                <div
+                  role="status"
+                  className="flex w-full items-center justify-center border-2 border-slate-pillar bg-space-black/70 px-4 py-3 text-center font-pixel text-[0.6rem] uppercase tracking-wide text-muted-star sm:flex-1"
+                >
+                  {isCurrentPlayerReady
+                    ? 'WAITING FOR HOST TO START...'
+                    : 'CLICK READY UP WHEN SET'}
+                </div>
+              )}
+            </div>
+
+            {isHost && startGate.blockReason && (
+              <p
+                data-testid="start-gate-hint"
+                role="status"
+                className="text-center font-silk text-xs sm:text-sm text-warning-amber"
+              >
+                {startGate.blockReason}
+              </p>
+            )}
           </div>
         </section>
 

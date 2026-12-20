@@ -1,12 +1,68 @@
 import { create } from 'zustand';
-import type { JoinPartyResult, PartyLobby, PartySettings, Player } from '../types/game';
-import { roomService } from '../services/realtime';
+import type {
+  JoinPartyResult,
+  PartyLobby,
+  PartySettings,
+  Player,
+  StartGameResult,
+  StartGateStatus,
+} from '../types/game';
+import { MIN_GROUP_PLAYERS, roomService } from '../services/realtime';
 
 export const DEFAULT_PARTY_SETTINGS: PartySettings = {
   turnTimer: 30,
   randomWordEnabled: true,
   wordSpawnChance: 100,
 };
+
+export function evaluateStartGate(lobby: PartyLobby | null): StartGateStatus {
+  if (!lobby) {
+    return {
+      readyCount: 0,
+      totalPlayers: 0,
+      canStart: false,
+      blockReason: 'No active lobby.',
+    };
+  }
+
+  const totalPlayers = lobby.players.length;
+  const readyCount = lobby.players.filter((p) => p.isReady).length;
+
+  if (lobby.status !== 'waiting') {
+    return {
+      readyCount,
+      totalPlayers,
+      canStart: false,
+      blockReason: 'Game already in progress.',
+    };
+  }
+
+  if (totalPlayers < MIN_GROUP_PLAYERS) {
+    return {
+      readyCount,
+      totalPlayers,
+      canStart: false,
+      blockReason: 'Need at least 2 players to start.',
+    };
+  }
+
+  const unreadyCount = totalPlayers - readyCount;
+  if (unreadyCount > 0) {
+    return {
+      readyCount,
+      totalPlayers,
+      canStart: false,
+      blockReason: `Waiting for ${unreadyCount} player${unreadyCount === 1 ? '' : 's'} to ready up.`,
+    };
+  }
+
+  return {
+    readyCount,
+    totalPlayers,
+    canStart: true,
+    blockReason: null,
+  };
+}
 
 export interface LobbyStore {
   lobby: PartyLobby | null;
@@ -15,6 +71,8 @@ export interface LobbyStore {
   createParty: (hostPlayer: Player) => Promise<PartyLobby>;
   joinParty: (code: string, player: Player) => Promise<JoinPartyResult>;
   updateSettings: (hostId: string, partial: Partial<PartySettings>) => Promise<void>;
+  toggleReady: (playerId: string) => Promise<void>;
+  startGame: (hostId: string) => Promise<StartGameResult>;
   leaveLobby: (playerId: string) => Promise<void>;
   clearError: () => void;
 }
@@ -71,6 +129,27 @@ export const useLobbyStore = create<LobbyStore>((set, get) => ({
     if (updated) {
       set({ lobby: updated });
     }
+  },
+
+  toggleReady: async (playerId) => {
+    const current = get().lobby;
+    if (!current || current.status !== 'waiting') return;
+    const updated = await roomService.toggleReady(current.code, playerId);
+    if (updated) {
+      set({ lobby: updated });
+    }
+  },
+
+  startGame: async (hostId) => {
+    const current = get().lobby;
+    if (!current) {
+      return { ok: false, reason: 'No active lobby.' };
+    }
+    const result = await roomService.startGame(current.code, hostId);
+    if (result.ok) {
+      set({ lobby: result.lobby, error: null });
+    }
+    return result;
   },
 
   leaveLobby: async (playerId) => {

@@ -4,10 +4,12 @@ import type {
   PartyLobby,
   PartySettings,
   Player,
+  StartGameResult,
 } from '../types/game';
 import { sanitizePartyCode } from '../store/useNavigationStore';
 
 export const MAX_LOBBY_PLAYERS = 25;
+export const MIN_GROUP_PLAYERS = 2;
 
 export interface RoomService {
   readonly mode: 'supabase' | 'local';
@@ -18,6 +20,8 @@ export interface RoomService {
     hostId: string,
     settings: PartySettings,
   ) => Promise<PartyLobby | null>;
+  toggleReady: (code: string, playerId: string) => Promise<PartyLobby | null>;
+  startGame: (code: string, hostId: string) => Promise<StartGameResult>;
   leaveRoom: (code: string, playerId: string) => Promise<void>;
   subscribe: (code: string, onUpdate: (lobby: PartyLobby) => void) => () => void;
 }
@@ -62,7 +66,9 @@ function getBroadcastChannel(): BroadcastChannel | null {
   if (typeof BroadcastChannel === 'undefined') return null;
   if (!sharedBroadcastChannel) {
     sharedBroadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-    sharedBroadcastChannel.onmessage = (event: MessageEvent<{ type: string; lobby: PartyLobby }>) => {
+    sharedBroadcastChannel.onmessage = (
+      event: MessageEvent<{ type: string; lobby: PartyLobby }>,
+    ) => {
       if (event.data?.type === 'room_update' && event.data.lobby) {
         const listeners = localListeners.get(event.data.lobby.code);
         listeners?.forEach((cb) => cb(event.data.lobby));
@@ -82,40 +88,6 @@ function notifyLocalSubscribers(lobby: PartyLobby): void {
   }
 }
 
-function validateAndAddPlayer(
-  existing: PartyLobby,
-  player: Player,
-): JoinPartyResult {
-  if (existing.status !== 'waiting') {
-    return {
-      ok: false,
-      code: 'GAME_STARTED',
-      message: "This party's game has already started.",
-    };
-  }
-
-  const alreadyInRoom = existing.players.some((p) => p.id === player.id);
-  if (!alreadyInRoom && existing.players.length >= MAX_LOBBY_PLAYERS) {
-    return {
-      ok: false,
-      code: 'LOBBY_FULL',
-      message: `This lobby is full (${MAX_LOBBY_PLAYERS} / ${MAX_LOBBY_PLAYERS} players).`,
-    };
-  }
-
-  const updatedPlayers = alreadyInRoom
-    ? existing.players.map((p) =>
-        p.id === player.id ? { ...player, isHost: p.isHost } : p,
-      )
-    : [...existing.players, { ...player, isHost: false }];
-
-  const updatedLobby: PartyLobby = {
-    ...existing,
-    players: updatedPlayers,
-  };
-  return { ok: true, lobby: updatedLobby };
-}
-
 export function createLocalRoomService(): RoomService {
   return {
     mode: 'local',
@@ -126,7 +98,7 @@ export function createLocalRoomService(): RoomService {
       const lobby: PartyLobby = {
         code,
         hostId: host.id,
-        players: [{ ...host, isHost: true }],
+        players: [{ ...host, isHost: true, isReady: false }],
         status: 'waiting',
         settings: { ...settings },
         createdAt: Date.now(),
@@ -157,21 +129,43 @@ export function createLocalRoomService(): RoomService {
         };
       }
 
-      const result = validateAndAddPlayer(existing, player);
-      if (!result.ok) {
-        return result;
+      if (existing.status !== 'waiting') {
+        return {
+          ok: false,
+          code: 'GAME_STARTED',
+          message: "This party's game has already started.",
+        };
       }
 
-      rooms[code] = result.lobby;
+      const alreadyInRoom = existing.players.some((p) => p.id === player.id);
+      if (!alreadyInRoom && existing.players.length >= MAX_LOBBY_PLAYERS) {
+        return {
+          ok: false,
+          code: 'LOBBY_FULL',
+          message: `This lobby is full (${MAX_LOBBY_PLAYERS} / ${MAX_LOBBY_PLAYERS} players).`,
+        };
+      }
+
+      const updatedPlayers = alreadyInRoom
+        ? existing.players.map((p) =>
+            p.id === player.id ? { ...player, isHost: p.isHost, isReady: p.isReady } : p,
+          )
+        : [...existing.players, { ...player, isHost: false, isReady: false }];
+
+      const updatedLobby: PartyLobby = {
+        ...existing,
+        players: updatedPlayers,
+      };
+      rooms[code] = updatedLobby;
       writeLocalRooms(rooms);
-      notifyLocalSubscribers(result.lobby);
-      return result;
+      notifyLocalSubscribers(updatedLobby);
+      return { ok: true, lobby: updatedLobby };
     },
 
     async updateSettings(code, hostId, settings) {
       const rooms = readLocalRooms();
       const existing = rooms[code];
-      if (!existing || existing.hostId !== hostId) return null;
+      if (!existing || existing.hostId !== hostId || existing.status !== 'waiting') return null;
 
       const updatedLobby: PartyLobby = {
         ...existing,
@@ -181,6 +175,59 @@ export function createLocalRoomService(): RoomService {
       writeLocalRooms(rooms);
       notifyLocalSubscribers(updatedLobby);
       return updatedLobby;
+    },
+
+    async toggleReady(code, playerId) {
+      const rooms = readLocalRooms();
+      const existing = rooms[code];
+      if (!existing || existing.status !== 'waiting') return null;
+
+      const exists = existing.players.some((p) => p.id === playerId);
+      if (!exists) return null;
+
+      const updatedLobby: PartyLobby = {
+        ...existing,
+        players: existing.players.map((p) =>
+          p.id === playerId ? { ...p, isReady: !p.isReady } : p,
+        ),
+      };
+      rooms[code] = updatedLobby;
+      writeLocalRooms(rooms);
+      notifyLocalSubscribers(updatedLobby);
+      return updatedLobby;
+    },
+
+    async startGame(code, hostId) {
+      const rooms = readLocalRooms();
+      const existing = rooms[code];
+      if (!existing) {
+        return { ok: false, reason: 'Party lobby not found.' };
+      }
+      if (existing.hostId !== hostId) {
+        return { ok: false, reason: 'Only the host can start the game.' };
+      }
+      if (existing.status !== 'waiting') {
+        return { ok: false, reason: 'Game has already started.' };
+      }
+      if (existing.players.length < MIN_GROUP_PLAYERS) {
+        return { ok: false, reason: 'Need at least 2 players to start.' };
+      }
+      const unreadyCount = existing.players.filter((p) => !p.isReady).length;
+      if (unreadyCount > 0) {
+        return {
+          ok: false,
+          reason: `Waiting for ${unreadyCount} player${unreadyCount === 1 ? '' : 's'} to ready up.`,
+        };
+      }
+
+      const updatedLobby: PartyLobby = {
+        ...existing,
+        status: 'in-progress',
+      };
+      rooms[code] = updatedLobby;
+      writeLocalRooms(rooms);
+      notifyLocalSubscribers(updatedLobby);
+      return { ok: true, lobby: updatedLobby };
     },
 
     async leaveRoom(code, playerId) {
@@ -227,19 +274,66 @@ export interface SupabaseRoomServiceOptions {
   joinTimeoutMs?: number;
 }
 
-const DEFAULT_JOIN_TIMEOUT_MS = 3500;
-
 export function createSupabaseRoomService(
   client: SupabaseClient,
   options: SupabaseRoomServiceOptions = {},
 ): RoomService {
-  const joinTimeoutMs = options.joinTimeoutMs ?? DEFAULT_JOIN_TIMEOUT_MS;
+  const joinTimeoutMs = options.joinTimeoutMs ?? 2500;
   const hostedRooms = new Map<string, PartyLobby>();
-  const hostChannels = new Map<string, RealtimeChannel>();
-  const roomSubscribers = new Map<string, Set<(lobby: PartyLobby) => void>>();
+  const activeChannels = new Map<string, RealtimeChannel>();
+  const subscribers = new Map<string, Set<(lobby: PartyLobby) => void>>();
 
   const notifySubscribers = (lobby: PartyLobby) => {
-    roomSubscribers.get(lobby.code)?.forEach((cb) => cb(lobby));
+    subscribers.get(lobby.code)?.forEach((cb) => cb(lobby));
+  };
+
+  const broadcastRoomState = (code: string, lobby: PartyLobby) => {
+    const channel = activeChannels.get(code) ?? client.channel(`storyverse:room:${code}`);
+    void channel.send({
+      type: 'broadcast',
+      event: 'room_state',
+      payload: { lobby },
+    });
+  };
+
+  const applyJoinToHostedRoom = (code: string, player: Player): JoinPartyResult => {
+    const existing = hostedRooms.get(code);
+    if (!existing) {
+      return {
+        ok: false,
+        code: 'NOT_FOUND',
+        message: 'Party code not found. Check the 6-digit code and try again.',
+      };
+    }
+    if (existing.status !== 'waiting') {
+      return {
+        ok: false,
+        code: 'GAME_STARTED',
+        message: "This party's game has already started.",
+      };
+    }
+    const alreadyInRoom = existing.players.some((p) => p.id === player.id);
+    if (!alreadyInRoom && existing.players.length >= MAX_LOBBY_PLAYERS) {
+      return {
+        ok: false,
+        code: 'LOBBY_FULL',
+        message: `This lobby is full (${MAX_LOBBY_PLAYERS} / ${MAX_LOBBY_PLAYERS} players).`,
+      };
+    }
+
+    const updatedPlayers = alreadyInRoom
+      ? existing.players.map((p) =>
+          p.id === player.id ? { ...player, isHost: p.isHost, isReady: p.isReady } : p,
+        )
+      : [...existing.players, { ...player, isHost: false, isReady: false }];
+
+    const updatedLobby: PartyLobby = {
+      ...existing,
+      players: updatedPlayers,
+    };
+    hostedRooms.set(code, updatedLobby);
+    notifySubscribers(updatedLobby);
+    return { ok: true, lobby: updatedLobby };
   };
 
   return {
@@ -250,129 +344,53 @@ export function createSupabaseRoomService(
       const lobby: PartyLobby = {
         code,
         hostId: host.id,
-        players: [{ ...host, isHost: true }],
+        players: [{ ...host, isHost: true, isReady: false }],
         status: 'waiting',
         settings: { ...settings },
         createdAt: Date.now(),
       };
       hostedRooms.set(code, lobby);
 
-      const channel = client.channel(`storyverse:room:${code}`, {
-        config: {
-          broadcast: { self: false },
-          presence: { key: host.id },
-        },
-      });
-      hostChannels.set(code, channel);
-
-      channel
-        .on('broadcast', { event: 'join_request' }, ({ payload }) => {
-          const request = payload as
-            | { requestId?: string; player?: Player }
-            | undefined;
-          if (!request?.requestId || !request.player) return;
-
-          const current = hostedRooms.get(code);
-          if (!current) {
-            void channel.send({
-              type: 'broadcast',
-              event: 'join_response',
-              payload: {
-                requestId: request.requestId,
-                result: {
-                  ok: false,
-                  code: 'NOT_FOUND',
-                  message:
-                    'Party code not found. Check the 6-digit code and try again.',
-                } satisfies JoinPartyResult,
-              },
-            });
-            return;
-          }
-
-          const result = validateAndAddPlayer(current, request.player);
-          if (result.ok) {
-            hostedRooms.set(code, result.lobby);
-            notifySubscribers(result.lobby);
-            void channel.send({
-              type: 'broadcast',
-              event: 'room_state',
-              payload: { lobby: result.lobby },
-            });
-          }
-
+      const channel = client
+        .channel(`storyverse:room:${code}`, {
+          config: { broadcast: { self: false } },
+        })
+        .on('broadcast', { event: 'room_join_request' }, ({ payload }) => {
+          const req = payload as { requestId?: string; player?: Player } | undefined;
+          if (!req?.requestId || !req.player) return;
+          const result = applyJoinToHostedRoom(code, req.player);
           void channel.send({
             type: 'broadcast',
-            event: 'join_response',
-            payload: {
-              requestId: request.requestId,
-              result,
-            },
+            event: 'room_join_response',
+            payload: { requestId: req.requestId, result },
           });
+          if (result.ok) {
+            broadcastRoomState(code, result.lobby);
+          }
         })
-        .on('broadcast', { event: 'leave_request' }, ({ payload }) => {
+        .on('broadcast', { event: 'room_toggle_ready' }, ({ payload }) => {
           const req = payload as { playerId?: string } | undefined;
           if (!req?.playerId) return;
-
           const current = hostedRooms.get(code);
-          if (!current) return;
-
-          const remaining = current.players.filter((p) => p.id !== req.playerId);
-          if (remaining.length === 0) {
-            hostedRooms.delete(code);
-            return;
-          }
-
-          const nextHostId =
-            current.hostId === req.playerId ? remaining[0].id : current.hostId;
-          const updatedLobby: PartyLobby = {
+          if (!current || current.status !== 'waiting') return;
+          const updated: PartyLobby = {
             ...current,
-            hostId: nextHostId,
-            players: remaining.map((p) => ({
-              ...p,
-              isHost: p.id === nextHostId,
-            })),
+            players: current.players.map((p) =>
+              p.id === req.playerId ? { ...p, isReady: !p.isReady } : p,
+            ),
           };
-          hostedRooms.set(code, updatedLobby);
-          notifySubscribers(updatedLobby);
-          void channel.send({
-            type: 'broadcast',
-            event: 'room_state',
-            payload: { lobby: updatedLobby },
-          });
-        });
-
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (!settled) {
-            settled = true;
-            resolve();
-          }
-        };
-
-        const timer = window.setTimeout(finish, joinTimeoutMs);
-        channel.subscribe((status) => {
+          hostedRooms.set(code, updated);
+          notifySubscribers(updated);
+          broadcastRoomState(code, updated);
+        })
+        .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
-            window.clearTimeout(timer);
-            void channel.track({ playerId: host.id, isHost: true });
-            void channel.send({
-              type: 'broadcast',
-              event: 'room_state',
-              payload: { lobby },
-            });
-            finish();
-          } else if (
-            status === 'CHANNEL_ERROR' ||
-            status === 'TIMED_OUT' ||
-            status === 'CLOSED'
-          ) {
-            window.clearTimeout(timer);
-            finish();
+            broadcastRoomState(code, lobby);
           }
         });
-      });
 
+      activeChannels.set(code, channel);
+      notifySubscribers(lobby);
       return lobby;
     },
 
@@ -386,79 +404,50 @@ export function createSupabaseRoomService(
         };
       }
 
-      // If this client is hosting the room locally in the same instance, validate directly.
-      const locallyHosted = hostedRooms.get(code);
-      if (locallyHosted) {
-        const result = validateAndAddPlayer(locallyHosted, player);
+      if (hostedRooms.has(code)) {
+        const result = applyJoinToHostedRoom(code, player);
         if (result.ok) {
-          hostedRooms.set(code, result.lobby);
-          notifySubscribers(result.lobby);
-          const hostChannel = hostChannels.get(code);
-          if (hostChannel) {
-            void hostChannel.send({
-              type: 'broadcast',
-              event: 'room_state',
-              payload: { lobby: result.lobby },
-            });
-          }
+          broadcastRoomState(code, result.lobby);
         }
         return result;
       }
 
-      const requestId = `${player.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
+      const requestId = `${player.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       return new Promise<JoinPartyResult>((resolve) => {
         let settled = false;
-        const channel = client.channel(`storyverse:room:${code}`, {
-          config: {
-            broadcast: { self: false },
-            presence: { key: player.id },
-          },
+        const handshakeChannel = client.channel(`storyverse:room:${code}`, {
+          config: { broadcast: { self: false } },
         });
 
         const finish = (result: JoinPartyResult) => {
           if (settled) return;
           settled = true;
-          window.clearTimeout(timeoutId);
-          void client.removeChannel(channel);
+          clearTimeout(timeoutId);
+          void client.removeChannel(handshakeChannel);
           resolve(result);
         };
 
-        const timeoutId = window.setTimeout(() => {
+        const timeoutId = setTimeout(() => {
           finish({
             ok: false,
             code: 'NOT_FOUND',
-            message:
-              'Party code not found. Check the 6-digit code and try again.',
+            message: 'Party code not found. Check the 6-digit code and try again.',
           });
         }, joinTimeoutMs);
 
-        channel
-          .on('broadcast', { event: 'join_response' }, ({ payload }) => {
-            const response = payload as
-              | { requestId?: string; result?: JoinPartyResult }
-              | undefined;
-            if (response?.requestId !== requestId || !response.result) return;
-            finish(response.result);
+        handshakeChannel
+          .on('broadcast', { event: 'room_join_response' }, ({ payload }) => {
+            const resp = payload as { requestId?: string; result?: JoinPartyResult } | undefined;
+            if (resp?.requestId === requestId && resp.result) {
+              finish(resp.result);
+            }
           })
           .subscribe((status) => {
             if (status === 'SUBSCRIBED') {
-              void channel.track({ playerId: player.id, isHost: false });
-              void channel.send({
+              void handshakeChannel.send({
                 type: 'broadcast',
-                event: 'join_request',
+                event: 'room_join_request',
                 payload: { requestId, player },
-              });
-            } else if (
-              status === 'CHANNEL_ERROR' ||
-              status === 'TIMED_OUT' ||
-              status === 'CLOSED'
-            ) {
-              finish({
-                ok: false,
-                code: 'NOT_FOUND',
-                message:
-                  'Party code not found. Check the 6-digit code and try again.',
               });
             }
           });
@@ -467,128 +456,126 @@ export function createSupabaseRoomService(
 
     async updateSettings(code, hostId, settings) {
       const existing = hostedRooms.get(code);
-      if (!existing || existing.hostId !== hostId) return null;
+      if (!existing || existing.hostId !== hostId || existing.status !== 'waiting') return null;
 
-      const updatedLobby: PartyLobby = {
+      const updated: PartyLobby = {
         ...existing,
         settings: { ...settings },
       };
-      hostedRooms.set(code, updatedLobby);
-      notifySubscribers(updatedLobby);
+      hostedRooms.set(code, updated);
+      notifySubscribers(updated);
+      broadcastRoomState(code, updated);
+      return updated;
+    },
 
-      const channel = hostChannels.get(code);
-      if (channel) {
-        void channel.send({
-          type: 'broadcast',
-          event: 'room_state',
-          payload: { lobby: updatedLobby },
-        });
+    async toggleReady(code, playerId) {
+      const existing = hostedRooms.get(code);
+      if (existing && existing.status === 'waiting') {
+        const updated: PartyLobby = {
+          ...existing,
+          players: existing.players.map((p) =>
+            p.id === playerId ? { ...p, isReady: !p.isReady } : p,
+          ),
+        };
+        hostedRooms.set(code, updated);
+        notifySubscribers(updated);
+        broadcastRoomState(code, updated);
+        return updated;
       }
-      return updatedLobby;
+
+      const channel = activeChannels.get(code) ?? client.channel(`storyverse:room:${code}`);
+      void channel.send({
+        type: 'broadcast',
+        event: 'room_toggle_ready',
+        payload: { playerId },
+      });
+      return null;
+    },
+
+    async startGame(code, hostId) {
+      const existing = hostedRooms.get(code);
+      if (!existing) {
+        return { ok: false, reason: 'Party lobby not found.' };
+      }
+      if (existing.hostId !== hostId) {
+        return { ok: false, reason: 'Only the host can start the game.' };
+      }
+      if (existing.status !== 'waiting') {
+        return { ok: false, reason: 'Game has already started.' };
+      }
+      if (existing.players.length < MIN_GROUP_PLAYERS) {
+        return { ok: false, reason: 'Need at least 2 players to start.' };
+      }
+      const unreadyCount = existing.players.filter((p) => !p.isReady).length;
+      if (unreadyCount > 0) {
+        return {
+          ok: false,
+          reason: `Waiting for ${unreadyCount} player${unreadyCount === 1 ? '' : 's'} to ready up.`,
+        };
+      }
+
+      const updated: PartyLobby = {
+        ...existing,
+        status: 'in-progress',
+      };
+      hostedRooms.set(code, updated);
+      notifySubscribers(updated);
+      broadcastRoomState(code, updated);
+      return { ok: true, lobby: updated };
     },
 
     async leaveRoom(code, playerId) {
-      const hosted = hostedRooms.get(code);
-      if (hosted) {
-        const remaining = hosted.players.filter((p) => p.id !== playerId);
-        const hostChannel = hostChannels.get(code);
-
+      const existing = hostedRooms.get(code);
+      if (existing) {
+        const remaining = existing.players.filter((p) => p.id !== playerId);
         if (remaining.length === 0) {
           hostedRooms.delete(code);
-          if (hostChannel) {
-            hostChannels.delete(code);
-            void client.removeChannel(hostChannel);
-          }
-          return;
+        } else {
+          const nextHostId =
+            existing.hostId === playerId ? remaining[0].id : existing.hostId;
+          const updated: PartyLobby = {
+            ...existing,
+            hostId: nextHostId,
+            players: remaining.map((p) => ({
+              ...p,
+              isHost: p.id === nextHostId,
+            })),
+          };
+          hostedRooms.set(code, updated);
+          notifySubscribers(updated);
+          broadcastRoomState(code, updated);
         }
-
-        const nextHostId =
-          hosted.hostId === playerId ? remaining[0].id : hosted.hostId;
-        const updatedLobby: PartyLobby = {
-          ...hosted,
-          hostId: nextHostId,
-          players: remaining.map((p) => ({
-            ...p,
-            isHost: p.id === nextHostId,
-          })),
-        };
-        hostedRooms.set(code, updatedLobby);
-        notifySubscribers(updatedLobby);
-
-        if (hostChannel) {
-          void hostChannel.send({
-            type: 'broadcast',
-            event: 'room_state',
-            payload: { lobby: updatedLobby },
-          });
-          if (hosted.hostId === playerId) {
-            hostedRooms.delete(code);
-            hostChannels.delete(code);
-            void client.removeChannel(hostChannel);
-          }
-        }
-        return;
       }
 
-      // Joiner leaving from another device: notify the host over the room channel.
-      const leaveChannel = client.channel(`storyverse:room:${code}`, {
-        config: { broadcast: { self: false } },
-      });
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          window.clearTimeout(timer);
-          void client.removeChannel(leaveChannel);
-          resolve();
-        };
-        const timer = window.setTimeout(finish, Math.min(joinTimeoutMs, 1000));
-        leaveChannel.subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            void leaveChannel
-              .send({
-                type: 'broadcast',
-                event: 'leave_request',
-                payload: { playerId },
-              })
-              .finally(finish);
-          } else if (
-            status === 'CHANNEL_ERROR' ||
-            status === 'TIMED_OUT' ||
-            status === 'CLOSED'
-          ) {
-            finish();
-          }
-        });
-      });
+      const channel = activeChannels.get(code);
+      if (channel && !hostedRooms.has(code)) {
+        activeChannels.delete(code);
+        void client.removeChannel(channel);
+      }
     },
 
     subscribe(code, onUpdate) {
-      if (!roomSubscribers.has(code)) {
-        roomSubscribers.set(code, new Set());
+      if (!subscribers.has(code)) {
+        subscribers.set(code, new Set());
       }
-      roomSubscribers.get(code)!.add(onUpdate);
+      subscribers.get(code)!.add(onUpdate);
 
-      // The active host already receives authoritative updates via notifySubscribers;
-      // remote joiners listen to room_state broadcasts on the Supabase channel.
-      const channel = hostedRooms.has(code)
-        ? null
-        : client
-            .channel(`storyverse:room:${code}`, {
-              config: { broadcast: { self: false } },
-            })
-            .on('broadcast', { event: 'room_state' }, ({ payload }) => {
-              if (payload?.lobby) {
-                onUpdate(payload.lobby as PartyLobby);
-              }
-            })
-            .subscribe();
+      let subChannel: RealtimeChannel | null = null;
+      if (!activeChannels.has(code)) {
+        subChannel = client
+          .channel(`storyverse:room:${code}`)
+          .on('broadcast', { event: 'room_state' }, ({ payload }) => {
+            if (payload?.lobby) {
+              notifySubscribers(payload.lobby as PartyLobby);
+            }
+          })
+          .subscribe();
+      }
 
       return () => {
-        roomSubscribers.get(code)?.delete(onUpdate);
-        if (channel) {
-          void client.removeChannel(channel);
+        subscribers.get(code)?.delete(onUpdate);
+        if (subChannel) {
+          void client.removeChannel(subChannel);
         }
       };
     },
@@ -608,7 +595,7 @@ function buildRoomService(): RoomService {
 
 export const roomService: RoomService = buildRoomService();
 
-// Test helper for seeding local rooms in automated tests
+// Test helpers for seeding local rooms in automated tests
 export function __seedLocalRoomForTest(lobby: PartyLobby): void {
   const rooms = readLocalRooms();
   rooms[lobby.code] = lobby;
