@@ -1,0 +1,137 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #040712;
+    color: #ffffff;
+    font-family: 'Silkscreen', monospace;
+    overflow-x: hidden;
+  }
+}
+
+.pixelated {
+  image-rendering: pixelated;
+}
+
+.pixel-frame {
+  border-radius: 0px;
+  border: 2px solid #1b2b52;
+  box-shadow:
+    inset 0 0 0 2px rgba(4, 7, 18, 0.7),
+    0 4px 0 #040712;
+}
+
+.pixel-frame-cyan {
+  border-radius: 0px;
+  border: 2px solid #38bdf8;
+  box-shadow:
+    0 0 0 2px #040712,
+    0 0 18px rgba(56, 189, 248, 0.25);
+}
+
+.pixel-btn-primary {
+  border-radius: 0px;
+  background-color: #7cc8ff;
+  color: #040712;
+  border: 2px solid #7cc8ff;
+  box-shadow: 0 4px 0 #38bdf8;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 120ms steps(4);
+}
+
+.pixel-btn-primary:hover:not(:disabled) {
+  background-color: #93d5ff;
+  box-shadow: 0 4px 0 #38bdf8, 0 0 16px rgba(124, 200, 255, 0.45);
+}
+
+.pixel-btn-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #38bdf8;
+}
+
+.pixel-btn-secondary {
+  border-radius: 0px;
+  background-color: rgba(10, 19, 44, 0.85);
+  color: #ffffff;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 4px 0 #1b2b52;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), color 120ms steps(4);
+}
+
+.pixel-btn-secondary:hover:not(:disabled) {
+  color: #7cc8ff;
+  box-shadow: 0 4px 0 #1b2b52, 0 0 16px rgba(56, 189, 248, 0.35);
+}
+
+.pixel-btn-secondary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #1b2b52;
+}
+
+.pixel-btn-ghost {
+  border-radius: 0px;
+  background-color: rgba(10, 19, 44, 0.6);
+  color: #94a3b8;
+  border: 2px solid #1b2b52;
+  transition: color 120ms steps(4), border-color 120ms steps(4);
+}
+
+.pixel-btn-ghost:hover:not(:disabled) {
+  color: #ffffff;
+  border-color: #38bdf8;
+}
+
+.pixel-code-pill {
+  border-radius: 0px;
+  background-color: rgba(10, 19, 44, 0.85);
+  border: 2px solid #1b2b52;
+  box-shadow:
+    0 0 0 2px rgba(4, 7, 18, 0.9),
+    0 4px 0 #040712;
+}
+
+@keyframes pixel-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes portal-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.03);
+  }
+}
+
+.animate-pixel-twinkle {
+  animation: pixel-twinkle 2.8s steps(4) infinite;
+}
+
+.animate-pixel-twinkle-slow {
+  animation: pixel-twinkle 4.2s steps(6) infinite;
+}
+
+.animate-portal-pulse {
+  animation: portal-pulse 3.6s steps(6) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pixel-twinkle,
+  .animate-pixel-twinkle-slow,
+  .animate-portal-pulse {
+    animation: none !important;
+    opacity: 0.75;
+    transform: none;
+  }
+}

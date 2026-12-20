@@ -1,0 +1,17 @@
+design_system_specification.md
+user_stories_specification.md
+
+# Dependencies & Build Output
+node_modules/
+dist/
+build/
+coverage/
+
+# Environment & Logs
+.env
+.env.*
+*.log
+
+# OS & Editor
+.DS_Store
+Thumbs.db
