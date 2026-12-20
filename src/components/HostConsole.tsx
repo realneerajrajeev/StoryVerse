@@ -1,0 +1,325 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { GameplayState, Player } from '../types/game';
+import {
+  createSpeechSession,
+  isSpeechRecognitionSupported,
+  type SpeechSession,
+} from '../utils/speechRecognition';
+import { PixelButton } from './PixelButton';
+
+export interface HostConsoleProps {
+  gameplay: GameplayState;
+  activePlayer: Player | null;
+  turnTimerSeconds: number;
+  onAcceptWord: () => void;
+  onSkipWord: () => void;
+  onSubmitSentence: (sentence: string, timedOut?: boolean) => void;
+  onNextRound: () => void;
+  onEndStory: () => void;
+}
+
+function formatTimer(seconds: number): string {
+  const clamped = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(clamped / 60)
+    .toString()
+    .padStart(2, '0');
+  const secs = (clamped % 60).toString().padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+export const HostConsole: React.FC<HostConsoleProps> = ({
+  gameplay,
+  activePlayer,
+  turnTimerSeconds,
+  onAcceptWord,
+  onSkipWord,
+  onSubmitSentence,
+  onNextRound,
+  onEndStory,
+}) => {
+  const activeTurnKey = `${gameplay.round}-${gameplay.currentTurnIndex}-${gameplay.turnStartedAt ?? 'paused'}`;
+  const [textInput, setTextInput] = useState('');
+  const [inputHint, setInputHint] = useState<string | null>(null);
+  const [timerState, setTimerState] = useState({ turnKey: activeTurnKey, secondsLeft: turnTimerSeconds });
+  const [isRecording, setIsRecording] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+
+  const secondsLeft =
+    timerState.turnKey === activeTurnKey ? timerState.secondsLeft : turnTimerSeconds;
+
+  const speechSupported = isSpeechRecognitionSupported();
+  const speechSessionRef = useRef<SpeechSession | null>(null);
+  const latestTranscriptRef = useRef('');
+  const timedOutTurnKeyRef = useRef<string | null>(null);
+
+  const stopSpeech = () => {
+    if (speechSessionRef.current) {
+      speechSessionRef.current.stop();
+      speechSessionRef.current = null;
+    }
+    setIsRecording(false);
+  };
+
+  // Reset local inputs & start countdown immediately when active-turn begins
+  useEffect(() => {
+    stopSpeech();
+    setTextInput('');
+    setInputHint(null);
+    setVoiceTranscript('');
+    latestTranscriptRef.current = '';
+    setTimerState({ turnKey: activeTurnKey, secondsLeft: turnTimerSeconds });
+
+    if (gameplay.phase !== 'active-turn') return;
+
+    const intervalId = setInterval(() => {
+      setTimerState((prev) => {
+        if (prev.turnKey !== activeTurnKey) {
+          return { turnKey: activeTurnKey, secondsLeft: Math.max(0, turnTimerSeconds - 1) };
+        }
+        if (prev.secondsLeft <= 1) {
+          clearInterval(intervalId);
+          return { turnKey: activeTurnKey, secondsLeft: 0 };
+        }
+        return { turnKey: activeTurnKey, secondsLeft: prev.secondsLeft - 1 };
+      });
+    }, 1000);
+
+    return () => {
+      clearInterval(intervalId);
+      stopSpeech();
+    };
+  }, [gameplay.phase, activeTurnKey, turnTimerSeconds]);
+
+  // Handle timer expiration cleanly (00:00) only for the current active turn
+  useEffect(() => {
+    if (gameplay.phase !== 'active-turn') return;
+    if (timerState.turnKey !== activeTurnKey || timerState.secondsLeft > 0) return;
+    if (timedOutTurnKeyRef.current === activeTurnKey) return;
+
+    timedOutTurnKeyRef.current = activeTurnKey;
+    stopSpeech();
+    const captured = latestTranscriptRef.current.trim();
+    if (captured.length > 0) {
+      onSubmitSentence(captured, false);
+    } else {
+      onSubmitSentence('', true);
+    }
+  }, [timerState, activeTurnKey, gameplay.phase, onSubmitSentence]);
+
+  const handleStartVoice = () => {
+    if (!speechSupported || isRecording) return;
+    setInputHint(null);
+    setVoiceTranscript('');
+    latestTranscriptRef.current = '';
+
+    const session = createSpeechSession({
+      onTranscript: (transcript) => {
+        latestTranscriptRef.current = transcript;
+        setVoiceTranscript(transcript);
+      },
+      onError: () => {
+        setInputHint('Voice capture interrupted — you can type in Text Mode.');
+        setIsRecording(false);
+      },
+      onEnd: () => {
+        setIsRecording(false);
+      },
+    });
+
+    if (session) {
+      speechSessionRef.current = session;
+      setIsRecording(true);
+      session.start();
+    }
+  };
+
+  const handleEndVoice = () => {
+    stopSpeech();
+    const captured = latestTranscriptRef.current.trim();
+    if (!captured) {
+      setInputHint('No speech detected yet — try again or use Text Mode.');
+      return;
+    }
+    onSubmitSentence(captured, false);
+  };
+
+  const handleTextSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = textInput.trim();
+    if (!trimmed) {
+      setInputHint('Enter a sentence to continue the story.');
+      return;
+    }
+    stopSpeech();
+    setInputHint(null);
+    onSubmitSentence(trimmed, false);
+  };
+
+  return (
+    <section
+      aria-label="Host Console"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-electric-cyan bg-space-black/95 px-4 py-3 backdrop-blur-[3px] sm:px-6"
+    >
+      <div className="mx-auto max-w-5xl space-y-3">
+        {/* Round End Phase */}
+        {gameplay.phase === 'round-end' && (
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <div>
+              <div className="font-pixel text-xs uppercase text-success-mint">
+                ROUND {gameplay.round} COMPLETE!
+              </div>
+              <p className="font-silk text-xs sm:text-sm text-muted-star">
+                Start another round or end the match to reveal the Critics Score &amp; Awards.
+              </p>
+            </div>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <PixelButton variant="secondary" onClick={onNextRound} className="w-full sm:w-auto">
+                NEXT ROUND
+              </PixelButton>
+              <PixelButton variant="primary" onClick={onEndStory} className="w-full sm:w-auto">
+                END &amp; SCORE STORY
+              </PixelButton>
+            </div>
+          </div>
+        )}
+
+        {/* Word Decision Phase (before timer starts) */}
+        {gameplay.phase === 'word-decision' && gameplay.rolledWord && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-pixel text-[0.65rem] sm:text-xs uppercase text-electric-cyan">
+                ACTIVE SPEAKER: <span className="text-pure-white">{activePlayer?.name}</span>
+              </div>
+              <span className="border border-slate-pillar bg-midnight-navy px-2.5 py-1 font-pixel text-[0.6rem] uppercase text-muted-star">
+                TIMER PAUSED ({formatTimer(turnTimerSeconds)})
+              </span>
+            </div>
+
+            <div className="flex flex-col items-start justify-between gap-3 border-2 border-electric-cyan/80 bg-midnight-navy p-3 sm:flex-row sm:items-center">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-pixel text-xs uppercase text-sky-glow">
+                    RANDOM WORD: {gameplay.rolledWord.word.toUpperCase()}
+                  </span>
+                  <span className="border border-slate-pillar bg-space-black px-1.5 py-0.5 font-pixel text-[0.5rem] uppercase text-warning-amber">
+                    {gameplay.rolledWord.difficulty}
+                  </span>
+                </div>
+                <p className="mt-1 font-silk text-xs sm:text-sm text-muted-star">
+                  {gameplay.rolledWord.definition}
+                </p>
+              </div>
+
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                <PixelButton variant="primary" onClick={onAcceptWord} className="w-full sm:w-auto">
+                  ACCEPT WORD
+                </PixelButton>
+                <PixelButton
+                  variant="ghost"
+                  onClick={onSkipWord}
+                  className="w-full border-penalty-coral/80 text-penalty-coral hover:border-penalty-coral hover:text-penalty-coral sm:w-auto"
+                >
+                  SKIP WORD (PENALTY)
+                </PixelButton>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Active Turn Phase (Voice + Text Controls) */}
+        {gameplay.phase === 'active-turn' && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-pixel text-[0.65rem] sm:text-xs uppercase text-electric-cyan">
+                  ACTIVE SPEAKER: <span className="text-pure-white">{activePlayer?.name}</span>
+                </span>
+                {gameplay.wordDecision === 'accepted' && gameplay.rolledWord && (
+                  <span className="border border-success-mint bg-success-mint/15 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-success-mint">
+                    USE: {gameplay.rolledWord.word.toUpperCase()} (+5 PTS)
+                  </span>
+                )}
+                {gameplay.wordDecision === 'skipped' && (
+                  <span className="border border-penalty-coral bg-penalty-coral/15 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-penalty-coral">
+                    WORD SKIPPED (-2 PTS)
+                  </span>
+                )}
+              </div>
+
+              <div
+                data-testid="turn-countdown"
+                className={`font-silk text-xl sm:text-2xl font-bold tracking-[0.12em] ${
+                  secondsLeft < 10 ? 'text-warning-amber' : 'text-electric-cyan'
+                }`}
+              >
+                {formatTimer(secondsLeft)}
+              </div>
+            </div>
+
+            {/* Text Mode Form + Voice Controls */}
+            <form onSubmit={handleTextSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                type="text"
+                aria-label="Story sentence input"
+                value={textInput}
+                onChange={(e) => {
+                  setTextInput(e.target.value);
+                  if (inputHint) setInputHint(null);
+                }}
+                placeholder={`Type ${activePlayer?.name ?? 'player'}'s sentence...`}
+                className="min-w-0 flex-1 border-2 border-slate-pillar bg-midnight-navy px-3 py-2.5 font-silk text-sm sm:text-base text-pure-white placeholder:text-muted-star focus:border-electric-cyan focus:outline-none"
+              />
+
+              <div className="flex items-center gap-2">
+                <PixelButton type="submit" variant="primary" className="flex-1 sm:flex-none">
+                  SUBMIT
+                </PixelButton>
+
+                {speechSupported && (
+                  isRecording ? (
+                    <button
+                      type="button"
+                      onClick={handleEndVoice}
+                      className="animate-pulse border-2 border-penalty-coral bg-penalty-coral px-3 py-3 font-pixel text-[0.7rem] uppercase text-space-black focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
+                    >
+                      END VOICE
+                    </button>
+                  ) : (
+                    <PixelButton
+                      variant="secondary"
+                      onClick={handleStartVoice}
+                      className="flex-1 sm:flex-none"
+                    >
+                      START VOICE
+                    </PixelButton>
+                  )
+                )}
+              </div>
+            </form>
+
+            {isRecording && (
+              <p className="font-silk text-xs text-electric-cyan">
+                Listening: {voiceTranscript || '...'}
+              </p>
+            )}
+
+            {!speechSupported && (
+              <p
+                data-testid="voice-fallback-note"
+                className="font-silk text-xs text-muted-star"
+              >
+                Voice input is unavailable in this browser &mdash; use Text Mode to submit turns.
+              </p>
+            )}
+
+            {inputHint && (
+              <p role="alert" className="font-silk text-xs text-warning-amber">
+                {inputHint}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};

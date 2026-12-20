@@ -1,6 +1,8 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { dealStarterOptions, resolveVoteWinner } from '../engine/starterEngine';
+import { createInitialGameplayState } from '../engine/turnEngine';
 import type {
+  GameplayState,
   JoinPartyResult,
   PartyLobby,
   PartySettings,
@@ -39,6 +41,12 @@ export interface RoomService {
   startGame: (code: string, hostId: string) => Promise<StartGameResult>;
   castVote: (code: string, playerId: string, starterId: string) => Promise<PartyLobby | null>;
   resolveVote: (code: string, hostId: string) => Promise<PartyLobby | null>;
+  syncGameplay: (
+    code: string,
+    hostId: string,
+    gameplay: GameplayState,
+    players: Player[],
+  ) => Promise<PartyLobby | null>;
   leaveRoom: (code: string, playerId: string) => Promise<void>;
   subscribe: (code: string, onUpdate: (lobby: PartyLobby) => void) => () => void;
 }
@@ -291,6 +299,24 @@ export function createLocalRoomService(): RoomService {
           isResolved: true,
         },
         openingSentence: winner,
+        gameplay: createInitialGameplayState(existing.players, existing.settings),
+      };
+      rooms[code] = updatedLobby;
+      writeLocalRooms(rooms);
+      notifyLocalSubscribers(updatedLobby);
+      return updatedLobby;
+    },
+
+    async syncGameplay(code, hostId, gameplay, players) {
+      const rooms = readLocalRooms();
+      const existing = rooms[code];
+      if (!existing || existing.hostId !== hostId) return null;
+
+      const updatedLobby: PartyLobby = {
+        ...existing,
+        gameplay,
+        players,
+        status: gameplay.phase === 'finished' ? 'finished' : existing.status,
       };
       rooms[code] = updatedLobby;
       writeLocalRooms(rooms);
@@ -663,6 +689,23 @@ export function createSupabaseRoomService(
           isResolved: true,
         },
         openingSentence: winner,
+        gameplay: createInitialGameplayState(existing.players, existing.settings),
+      };
+      hostedRooms.set(code, updated);
+      notifySubscribers(updated);
+      broadcastRoomState(code, updated);
+      return updated;
+    },
+
+    async syncGameplay(code, hostId, gameplay, players) {
+      const existing = hostedRooms.get(code);
+      if (!existing || existing.hostId !== hostId) return null;
+
+      const updated: PartyLobby = {
+        ...existing,
+        gameplay,
+        players,
+        status: gameplay.phase === 'finished' ? 'finished' : existing.status,
       };
       hostedRooms.set(code, updated);
       notifySubscribers(updated);

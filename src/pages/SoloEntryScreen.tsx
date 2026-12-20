@@ -8,12 +8,12 @@ import { useNavigationStore } from '../store/useNavigationStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 export const SoloEntryScreen: React.FC = () => {
-  const { name, avatarType, presetAvatarId, uploadedAvatarDataUrl } = usePlayerStore();
+  const { name, avatarType, presetAvatarId, uploadedAvatarDataUrl, toPlayer } = usePlayerStore();
   const setActiveScreen = useNavigationStore((state) => state.setActiveScreen);
   const startSoloVote = useGameStore((state) => state.startSoloVote);
 
   const handleStartVote = () => {
-    startSoloVote();
+    startSoloVote(toPlayer(true));
     setActiveScreen('voting');
   };
 

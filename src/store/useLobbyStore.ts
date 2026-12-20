@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  GameplayState,
   JoinPartyResult,
   PartyLobby,
   PartySettings,
@@ -75,6 +76,11 @@ export interface LobbyStore {
   startGame: (hostId: string) => Promise<StartGameResult>;
   castVote: (playerId: string, starterId: string) => Promise<void>;
   resolveVote: (hostId: string) => Promise<void>;
+  syncGameplay: (
+    hostId: string,
+    gameplay: GameplayState,
+    players: Player[],
+  ) => Promise<void>;
   leaveLobby: (playerId: string) => Promise<void>;
   clearError: () => void;
 }
@@ -167,6 +173,15 @@ export const useLobbyStore = create<LobbyStore>((set, get) => ({
     const current = get().lobby;
     if (!current || !current.voteState || current.voteState.isResolved) return;
     const updated = await roomService.resolveVote(current.code, hostId);
+    if (updated) {
+      set({ lobby: updated });
+    }
+  },
+
+  syncGameplay: async (hostId, gameplay, players) => {
+    const current = get().lobby;
+    if (!current || current.hostId !== hostId) return;
+    const updated = await roomService.syncGameplay(current.code, hostId, gameplay, players);
     if (updated) {
       set({ lobby: updated });
     }

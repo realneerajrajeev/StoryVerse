@@ -10,7 +10,7 @@ export interface GameTab {
 
 export type GameMode = '1v1-cpu' | 'group-party' | 'join-party';
 
-export type AppScreen = 'landing' | 'lobby' | 'solo-1v1' | 'voting' | 'gameplay';
+export type AppScreen = 'landing' | 'lobby' | 'solo-1v1' | 'voting' | 'gameplay' | 'results';
 
 export interface EntryModalState {
   isOpen: boolean;
@@ -64,6 +64,46 @@ export interface VoteState {
   isResolved: boolean;
 }
 
+export interface VocabularyWord {
+  id: string;
+  word: string;
+  difficulty: 'easy' | 'medium' | 'hard';
+  definition: string;
+}
+
+export type WordDecision = 'accepted' | 'skipped' | 'none';
+
+export interface StoryCommit {
+  id: string;
+  round: number;
+  turnNumber: number;
+  playerId: string;
+  playerName: string;
+  avatarType: 'preset' | 'uploaded';
+  avatarValue: string;
+  sentence: string;
+  assignedWord: VocabularyWord | null;
+  wordDecision: WordDecision;
+  wordUsed: boolean;
+  pointsDelta: 5 | 3 | 0 | -2;
+  timedOut: boolean;
+  createdAt: number;
+}
+
+export type GameplayPhase = 'word-decision' | 'active-turn' | 'round-end' | 'finished';
+
+export interface GameplayState {
+  round: number;
+  turnOrder: string[];
+  currentTurnIndex: number;
+  phase: GameplayPhase;
+  rolledWord: VocabularyWord | null;
+  wordDecision: WordDecision | null;
+  turnStartedAt: number | null;
+  commits: StoryCommit[];
+  usedWordIds: string[];
+}
+
 export interface PartyLobby {
   code: string;
   hostId: string;
@@ -73,6 +113,7 @@ export interface PartyLobby {
   createdAt: number;
   voteState?: VoteState;
   openingSentence?: StarterSentence;
+  gameplay?: GameplayState;
 }
 
 export type JoinPartyErrorCode =
