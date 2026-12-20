@@ -38,7 +38,7 @@ export const PixelModal: React.FC<PixelModalProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.18, ease: steppedEase }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-space-black/80 px-4 py-6 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-space-black/80 px-3 py-4 sm:px-4 sm:py-6 backdrop-blur-[2px]"
           onClick={onClose}
         >
           <motion.div
@@ -49,7 +49,7 @@ export const PixelModal: React.FC<PixelModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.96 }}
             transition={{ duration: 0.2, ease: steppedEase }}
-            className="pixel-frame-cyan relative w-full max-w-md bg-midnight-navy p-5 sm:p-6 text-pure-white"
+            className="pixel-frame-cyan relative max-h-[90dvh] w-full max-w-md overflow-y-auto bg-midnight-navy p-4 sm:p-6 text-pure-white"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between gap-3 border-b-2 border-slate-pillar pb-3">

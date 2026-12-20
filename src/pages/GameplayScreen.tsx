@@ -5,6 +5,7 @@ import { HostConsole } from '../components/HostConsole';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { CPU_PLAYER_ID, generateCpuResponse } from '../engine/cpuEngine';
 import {
   advanceToNextTurnOrRoundEnd,
@@ -60,13 +61,35 @@ export const GameplayScreen: React.FC = () => {
     }
   }, [gameplay?.phase, setActiveScreen]);
 
-  // Live read-only countdown timer for non-host VIEW-ONLY status bar during active-turn
+  const activePlayerId =
+    gameplay && gameplay.phase !== 'round-end' && gameplay.phase !== 'finished'
+      ? gameplay.turnOrder[gameplay.currentTurnIndex] ?? null
+      : null;
+  const activePlayer = players.find((p) => p.id === activePlayerId) ?? null;
+  const isMyTurn = Boolean(activePlayerId && activePlayerId === currentPlayerId);
+  const canControlCurrentTurn =
+    isSolo || (Boolean(settings.allowPlayerTurns) ? isMyTurn : isHost);
+  const isCpuTurn = Boolean(
+    isSolo &&
+      gameplay &&
+      activePlayer &&
+      activePlayer.id === CPU_PLAYER_ID &&
+      (gameplay.phase === 'word-decision' || gameplay.phase === 'active-turn'),
+  );
+  const showInteractiveConsole =
+    Boolean(gameplay) &&
+    !isCpuTurn &&
+    (gameplay?.phase === 'round-end' ? isHost : canControlCurrentTurn);
+
+  // Live read-only countdown timer for any viewer in VIEW-ONLY status bar during active-turn
   const [viewOnlySecondsLeft, setViewOnlySecondsLeft] = useState<number>(() =>
     computeRemainingSeconds(gameplay?.turnStartedAt ?? null, settings.turnTimer),
   );
 
+  const isUnlimitedTimer = settings.turnTimer <= 0;
+
   useEffect(() => {
-    if (isHost || gameplay?.phase !== 'active-turn') {
+    if (showInteractiveConsole || isCpuTurn || isUnlimitedTimer || gameplay?.phase !== 'active-turn') {
       setViewOnlySecondsLeft(settings.turnTimer);
       return;
     }
@@ -82,20 +105,7 @@ export const GameplayScreen: React.FC = () => {
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [isHost, gameplay?.phase, gameplay?.turnStartedAt, settings.turnTimer]);
-
-  const activePlayerId =
-    gameplay && gameplay.phase !== 'round-end' && gameplay.phase !== 'finished'
-      ? gameplay.turnOrder[gameplay.currentTurnIndex] ?? null
-      : null;
-  const activePlayer = players.find((p) => p.id === activePlayerId) ?? null;
-  const isCpuTurn = Boolean(
-    isSolo &&
-      gameplay &&
-      activePlayer &&
-      activePlayer.id === CPU_PLAYER_ID &&
-      (gameplay.phase === 'word-decision' || gameplay.phase === 'active-turn'),
-  );
+  }, [showInteractiveConsole, isCpuTurn, isUnlimitedTimer, gameplay?.phase, gameplay?.turnStartedAt, settings.turnTimer]);
 
   // Automatic local StoryBot CPU turn execution (~1s thinking pause, cancelled cleanly on unmount)
   useEffect(() => {
@@ -136,6 +146,7 @@ export const GameplayScreen: React.FC = () => {
         wordDecision: cpuResult.wordDecision,
         wordUsed: scored.wordUsed,
         pointsDelta: scored.pointsDelta,
+        speedMultiplier: scored.speedMultiplier,
         timedOut: false,
         createdAt: Date.now(),
       };
@@ -176,7 +187,7 @@ export const GameplayScreen: React.FC = () => {
   };
 
   const handleWordDecision = (decision: 'accepted' | 'skipped') => {
-    if (!gameplay || !isHost || gameplay.phase !== 'word-decision') return;
+    if (!gameplay || !canControlCurrentTurn || gameplay.phase !== 'word-decision') return;
     const nextGameplay: GameplayState = {
       ...gameplay,
       phase: 'active-turn',
@@ -187,7 +198,7 @@ export const GameplayScreen: React.FC = () => {
   };
 
   const handleStartTurn = () => {
-    if (!gameplay || !isHost || gameplay.phase !== 'word-decision' || gameplay.rolledWord) return;
+    if (!gameplay || !canControlCurrentTurn || gameplay.phase !== 'word-decision' || gameplay.rolledWord) return;
     const nextGameplay: GameplayState = {
       ...gameplay,
       phase: 'active-turn',
@@ -198,14 +209,25 @@ export const GameplayScreen: React.FC = () => {
   };
 
   const handleSubmitSentence = (sentence: string, timedOut = false) => {
-    if (!gameplay || !isHost || gameplay.phase !== 'active-turn' || !activePlayer) return;
+    if (!gameplay || !canControlCurrentTurn || gameplay.phase !== 'active-turn' || !activePlayer) return;
 
     const decision = gameplay.wordDecision ?? 'none';
+    const isUnlimited = settings.turnTimer <= 0;
+    const elapsedSeconds =
+      !isUnlimited && gameplay.turnStartedAt !== null
+        ? Math.max(0, (Date.now() - gameplay.turnStartedAt) / 1000)
+        : settings.turnTimer;
+    const secondsRemaining = isUnlimited
+      ? undefined
+      : Math.max(0, settings.turnTimer - elapsedSeconds);
+
     const scored = scoreTurnSubmission({
       sentence,
       wordDecision: decision,
       assignedWord: gameplay.rolledWord,
       timedOut,
+      secondsRemaining,
+      turnTimerSeconds: settings.turnTimer,
     });
 
     const newCommit: StoryCommit = {
@@ -221,6 +243,7 @@ export const GameplayScreen: React.FC = () => {
       wordDecision: decision,
       wordUsed: scored.wordUsed,
       pointsDelta: scored.pointsDelta,
+      speedMultiplier: scored.speedMultiplier,
       timedOut: scored.timedOut,
       createdAt: Date.now(),
     };
@@ -269,75 +292,119 @@ export const GameplayScreen: React.FC = () => {
     : '0 / 0';
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden pb-52 sm:pb-44">
+    <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden pb-64 sm:pb-48">
       <StarfieldBg />
 
       {/* Top Pinned Header */}
       <header className="sticky top-0 z-20 w-full border-b-2 border-slate-pillar/80 bg-space-black/90 backdrop-blur-[2px]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-3">
           <PixelButton
             variant="ghost"
             onClick={handleBack}
-            className="px-3 py-2 text-[0.65rem]"
+            className="min-h-[38px] px-2.5 py-2 text-[0.6rem] sm:px-3 sm:text-[0.65rem]"
           >
             &lt; BACK TO LANDING
           </PixelButton>
 
-          <div className="flex flex-wrap items-center gap-3 font-pixel text-[0.6rem] sm:text-[0.65rem] uppercase tracking-wider text-electric-cyan">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 font-pixel text-[0.58rem] sm:text-[0.65rem] uppercase tracking-wider text-electric-cyan">
             <span data-testid="gameplay-round-indicator">
               ROUND {gameplay?.round ?? 1}
             </span>
             <span className="text-slate-pillar">|</span>
             <span data-testid="gameplay-turn-progress">TURN {turnProgress}</span>
+            <ThemeToggle />
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6">
-        {/* Pinned Opening Sentence Banner */}
-        <section
-          aria-label="Pinned opening sentence"
-          className="pixel-frame-cyan bg-midnight-navy/95 p-4 sm:p-5"
-        >
-          <div className="mb-1.5 flex items-center gap-2 font-pixel text-[0.6rem] uppercase tracking-wider text-electric-cyan">
-            <PixelStarIcon className="h-3.5 w-3.5" />
-            <span>PINNED OPENING SENTENCE</span>
-          </div>
-          <p
-            data-testid="pinned-opening-sentence"
-            className="font-silk text-base sm:text-lg leading-relaxed text-pure-white"
+      <main className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-4 px-3 py-4 sm:px-6 sm:py-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-6">
+        {/* Main Story Column (Completely Unobstructed) */}
+        <div className="min-w-0 space-y-4 sm:space-y-5">
+          {/* Pinned Opening Sentence Banner */}
+          <section
+            aria-label="Pinned opening sentence"
+            className="pixel-frame-cyan bg-midnight-navy/95 p-3.5 sm:p-5"
           >
-            {activeOpener ? activeOpener.text : 'Preparing story starter...'}
-          </p>
-        </section>
-
-        {/* Live Cumulative Scores Strip */}
-        {players.length > 0 && (
-          <section aria-label="Live player scores" className="flex flex-wrap gap-2">
-            {players.map((p) => {
-              const isActive = p.id === activePlayerId;
-              return (
-                <div
-                  key={p.id}
-                  data-testid={`score-pill-${p.id}`}
-                  className={`flex items-center gap-2 border-2 px-3 py-1.5 font-silk text-xs sm:text-sm ${
-                    isActive
-                      ? 'border-sky-glow bg-sky-glow/15 text-pure-white'
-                      : 'border-slate-pillar bg-midnight-navy/80 text-muted-star'
-                  }`}
-                >
-                  <span className="font-bold">{p.name}</span>
-                  <span className="font-pixel text-[0.6rem] text-electric-cyan">
-                    {p.points} PTS
-                  </span>
-                </div>
-              );
-            })}
+            <div className="mb-1.5 flex items-center gap-2 font-pixel text-[0.55rem] sm:text-[0.6rem] uppercase tracking-wider text-electric-cyan">
+              <PixelStarIcon className="h-3.5 w-3.5" />
+              <span>PINNED OPENING SENTENCE</span>
+            </div>
+            <p
+              data-testid="pinned-opening-sentence"
+              className="font-silk text-sm sm:text-lg leading-relaxed text-pure-white"
+            >
+              {activeOpener ? activeOpener.text : 'Preparing story starter...'}
+            </p>
           </section>
-        )}
 
-        {/* Center Scroll Area: Straight Vertical Git-Commit Story Timeline */}
-        <CommitTimeline commits={gameplay?.commits ?? []} />
+          {/* Center Scroll Area: Straight Vertical Git-Commit Story Timeline */}
+          <CommitTimeline commits={gameplay?.commits ?? []} />
+        </div>
+
+        {/* Right Sidebar Scoreboard on Desktop / Compact Swipeable Score Rail on Mobile */}
+        {players.length > 0 && (
+          <aside
+            aria-label="Live player scores"
+            data-testid="scoreboard-sidebar"
+            className="pixel-frame-cyan bg-midnight-navy/92 p-3 sm:p-4 lg:sticky lg:top-20"
+          >
+            <div className="mb-2.5 flex items-center justify-between gap-2 border-b-2 border-slate-pillar pb-2">
+              <h2 className="flex items-center gap-1.5 font-pixel text-[0.58rem] sm:text-[0.65rem] uppercase tracking-wider text-electric-cyan">
+                <PixelStarIcon className="h-3.5 w-3.5" />
+                <span>SCOREBOARD</span>
+              </h2>
+              <span className="border border-slate-pillar bg-space-black/80 px-1.5 py-0.5 font-pixel text-[0.5rem] uppercase text-muted-star">
+                {players.length} {players.length === 1 ? 'PLAYER' : 'PLAYERS'}
+              </span>
+            </div>
+
+            <div className="pixel-scrollbar flex flex-nowrap gap-2 overflow-x-auto pb-1 lg:max-h-[calc(100vh-16rem)] lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:pb-0">
+              {[...players]
+                .sort((a, b) => b.points - a.points)
+                .map((p, rankIdx) => {
+                  const isActive = p.id === activePlayerId;
+                  return (
+                    <div
+                      key={p.id}
+                      data-testid={`score-pill-${p.id}`}
+                      className={`flex shrink-0 items-center justify-between gap-2.5 border-2 px-2.5 py-2 font-silk text-xs sm:text-sm transition-colors lg:w-full ${
+                        isActive
+                          ? 'border-sky-glow bg-sky-glow/15 text-pure-white shadow-[0_0_12px_rgb(var(--sv-electric-cyan)/0.3)]'
+                          : 'border-slate-pillar bg-space-black/75 text-muted-star'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="font-pixel text-[0.5rem] text-warning-amber">
+                          #{rankIdx + 1}
+                        </span>
+                        <AvatarDisplay
+                          avatarType={p.avatarType}
+                          avatarValue={p.avatarValue}
+                          alt={`${p.name} avatar`}
+                          sizeClass="w-7 h-7"
+                        />
+                        <span className="max-w-[100px] truncate font-bold text-pure-white lg:max-w-[115px]">
+                          {p.name}
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isActive && (
+                          <span
+                            aria-label="Active speaker"
+                            className="h-2 w-2 animate-pulse bg-success-mint shadow-[0_0_6px_rgba(74,222,128,0.9)]"
+                          />
+                        )}
+                        <span className="font-pixel text-[0.55rem] text-electric-cyan">
+                          {p.points} PTS
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </aside>
+        )}
       </main>
 
       {/* Bottom Fixed Area: CPU Thinking Bar, Host Console, OR Strict Non-Host VIEW-ONLY Status Bar */}
@@ -368,13 +435,13 @@ export const GameplayScreen: React.FC = () => {
               </div>
             </div>
             <span className="border border-electric-cyan/70 bg-midnight-navy px-2.5 py-1 font-pixel text-[0.55rem] uppercase text-pure-white">
-              1V1 AUTO-TURN
+              CPU AUTO-TURN
             </span>
           </div>
         </aside>
       )}
 
-      {gameplay && isHost && !isCpuTurn && (
+      {gameplay && showInteractiveConsole && (
         <HostConsole
           gameplay={gameplay}
           activePlayer={activePlayer}
@@ -388,7 +455,7 @@ export const GameplayScreen: React.FC = () => {
         />
       )}
 
-      {gameplay && !isHost && (
+      {gameplay && !showInteractiveConsole && !isCpuTurn && (
         <aside
           aria-label="View-only status"
           data-testid="view-only-bar"
@@ -424,16 +491,18 @@ export const GameplayScreen: React.FC = () => {
                   data-testid="view-only-countdown"
                   aria-label="Turn countdown timer"
                   className={`border-2 px-3 py-1 font-pixel text-sm sm:text-base tracking-wider ${
-                    viewOnlySecondsLeft <= 10
+                    !isUnlimitedTimer && viewOnlySecondsLeft <= 10
                       ? 'border-warning-amber bg-warning-amber/15 text-warning-amber'
                       : 'border-electric-cyan bg-midnight-navy text-electric-cyan'
                   }`}
                 >
-                  {formatCountdown(viewOnlySecondsLeft)}
+                  {isUnlimitedTimer ? '∞' : formatCountdown(viewOnlySecondsLeft)}
                 </div>
               )}
               <p className="font-silk text-xs text-muted-star">
-                Speak your line through the Host&apos;s device.
+                {settings.allowPlayerTurns
+                  ? `Waiting for ${activePlayer?.name ?? 'the active player'} to play from their device...`
+                  : "Speak your line through the Host's device."}
               </p>
             </div>
           </div>

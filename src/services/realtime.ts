@@ -14,7 +14,7 @@ import { sanitizePartyCode } from '../store/useNavigationStore';
 
 export const MAX_LOBBY_PLAYERS = 25;
 export const MIN_GROUP_PLAYERS = 2;
-export const VOTE_DURATION_SECONDS = 5;
+export const VOTE_DURATION_SECONDS = 60;
 
 function createInitialVoteState(): VoteState {
   return {
@@ -113,6 +113,13 @@ function notifyLocalSubscribers(lobby: PartyLobby): void {
   }
 }
 
+function canActorSyncGameplay(existing: PartyLobby, actorId: string): boolean {
+  if (existing.hostId === actorId) return true;
+  if (!existing.settings.allowPlayerTurns || !existing.gameplay) return false;
+  const activePlayerId = existing.gameplay.turnOrder[existing.gameplay.currentTurnIndex];
+  return activePlayerId === actorId;
+}
+
 export function createLocalRoomService(): RoomService {
   return {
     mode: 'local',
@@ -168,6 +175,18 @@ export function createLocalRoomService(): RoomService {
           ok: false,
           code: 'LOBBY_FULL',
           message: `This lobby is full (${MAX_LOBBY_PLAYERS} / ${MAX_LOBBY_PLAYERS} players).`,
+        };
+      }
+
+      const normalizedName = player.name.trim().toLowerCase();
+      const duplicateName = existing.players.some(
+        (p) => p.id !== player.id && p.name.trim().toLowerCase() === normalizedName,
+      );
+      if (duplicateName) {
+        return {
+          ok: false,
+          code: 'DUPLICATE_NAME',
+          message: `A player named "${player.name.trim()}" is already in this party. Choose a different name.`,
         };
       }
 
@@ -307,10 +326,10 @@ export function createLocalRoomService(): RoomService {
       return updatedLobby;
     },
 
-    async syncGameplay(code, hostId, gameplay, players) {
+    async syncGameplay(code, actorId, gameplay, players) {
       const rooms = readLocalRooms();
       const existing = rooms[code];
-      if (!existing || existing.hostId !== hostId) return null;
+      if (!existing || !canActorSyncGameplay(existing, actorId)) return null;
 
       const updatedLobby: PartyLobby = {
         ...existing,
@@ -415,6 +434,18 @@ export function createSupabaseRoomService(
       };
     }
 
+    const normalizedName = player.name.trim().toLowerCase();
+    const duplicateName = existing.players.some(
+      (p) => p.id !== player.id && p.name.trim().toLowerCase() === normalizedName,
+    );
+    if (duplicateName) {
+      return {
+        ok: false,
+        code: 'DUPLICATE_NAME',
+        message: `A player named "${player.name.trim()}" is already in this party. Choose a different name.`,
+      };
+    }
+
     const updatedPlayers = alreadyInRoom
       ? existing.players.map((p) =>
           p.id === player.id ? { ...player, isHost: p.isHost, isReady: p.isReady } : p,
@@ -493,6 +524,23 @@ export function createSupabaseRoomService(
                 [req.playerId]: req.starterId,
               },
             },
+          };
+          hostedRooms.set(code, updated);
+          notifySubscribers(updated);
+          broadcastRoomState(code, updated);
+        })
+        .on('broadcast', { event: 'room_sync_gameplay' }, ({ payload }) => {
+          const req = payload as
+            | { actorId?: string; gameplay?: GameplayState; players?: Player[] }
+            | undefined;
+          if (!req?.actorId || !req.gameplay || !req.players) return;
+          const current = hostedRooms.get(code);
+          if (!current || !canActorSyncGameplay(current, req.actorId)) return;
+          const updated: PartyLobby = {
+            ...current,
+            gameplay: req.gameplay,
+            players: req.players,
+            status: req.gameplay.phase === 'finished' ? 'finished' : current.status,
           };
           hostedRooms.set(code, updated);
           notifySubscribers(updated);
@@ -697,20 +745,33 @@ export function createSupabaseRoomService(
       return updated;
     },
 
-    async syncGameplay(code, hostId, gameplay, players) {
+    async syncGameplay(code, actorId, gameplay, players) {
       const existing = hostedRooms.get(code);
-      if (!existing || existing.hostId !== hostId) return null;
+      if (existing) {
+        if (!canActorSyncGameplay(existing, actorId)) return null;
 
-      const updated: PartyLobby = {
-        ...existing,
-        gameplay,
-        players,
-        status: gameplay.phase === 'finished' ? 'finished' : existing.status,
-      };
-      hostedRooms.set(code, updated);
-      notifySubscribers(updated);
-      broadcastRoomState(code, updated);
-      return updated;
+        const updated: PartyLobby = {
+          ...existing,
+          gameplay,
+          players,
+          status: gameplay.phase === 'finished' ? 'finished' : existing.status,
+        };
+        hostedRooms.set(code, updated);
+        notifySubscribers(updated);
+        broadcastRoomState(code, updated);
+        return updated;
+      }
+
+      // Remote active player submitting from their own device when allowPlayerTurns is enabled
+      const ch = activeChannels.get(code);
+      if (ch) {
+        void ch.send({
+          type: 'broadcast',
+          event: 'room_sync_gameplay',
+          payload: { actorId, gameplay, players },
+        });
+      }
+      return null;
     },
 
     async leaveRoom(code, playerId) {

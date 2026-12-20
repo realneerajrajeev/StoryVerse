@@ -4,6 +4,7 @@ import { PartySettingsPanel } from '../components/PartySettingsPanel';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useGameStore } from '../store/useGameStore';
 import { useNavigationStore } from '../store/useNavigationStore';
 import { usePlayerStore } from '../store/usePlayerStore';
@@ -36,9 +37,12 @@ export const SoloEntryScreen: React.FC = () => {
           >
             &lt; BACK
           </PixelButton>
-          <span className="font-pixel text-xs uppercase tracking-wider text-electric-cyan">
-            1V1 VS CPU
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-pixel text-[0.65rem] sm:text-xs uppercase tracking-wider text-electric-cyan">
+              PLAYER VS CPU
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
@@ -86,6 +90,7 @@ export const SoloEntryScreen: React.FC = () => {
             <PartySettingsPanel
               settings={soloSettings}
               isHost={true}
+              showRemoteTurnOption={false}
               onChange={updateSoloSettings}
             />
           </div>

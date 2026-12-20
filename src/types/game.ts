@@ -41,9 +41,10 @@ export interface Player {
 }
 
 export interface PartySettings {
-  turnTimer: 15 | 30 | 45 | 60;
+  turnTimer: 30 | 45 | 60 | 0;
   randomWordEnabled: boolean;
   wordSpawnChance: 25 | 50 | 100;
+  allowPlayerTurns?: boolean;
 }
 
 export type LobbyStatus = 'waiting' | 'in-progress' | 'finished';
@@ -85,7 +86,8 @@ export interface StoryCommit {
   assignedWord: VocabularyWord | null;
   wordDecision: WordDecision;
   wordUsed: boolean;
-  pointsDelta: 5 | 3 | 0 | -2;
+  pointsDelta: number;
+  speedMultiplier?: number;
   timedOut: boolean;
   createdAt: number;
 }
@@ -120,7 +122,8 @@ export type JoinPartyErrorCode =
   | 'INVALID_CODE'
   | 'NOT_FOUND'
   | 'GAME_STARTED'
-  | 'LOBBY_FULL';
+  | 'LOBBY_FULL'
+  | 'DUPLICATE_NAME';
 
 export type JoinPartyResult =
   | { ok: true; lobby: PartyLobby }

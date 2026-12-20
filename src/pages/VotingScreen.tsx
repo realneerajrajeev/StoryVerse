@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { tallyVotes } from '../engine/starterEngine';
 import { useGameStore } from '../store/useGameStore';
 import { useLobbyStore } from '../store/useLobbyStore';
@@ -13,7 +14,11 @@ const REVEAL_PAUSE_MS = 1200;
 
 function formatCountdown(seconds: number): string {
   const clamped = Math.max(0, Math.floor(seconds));
-  return `00:${clamped.toString().padStart(2, '0')}`;
+  const mins = Math.floor(clamped / 60)
+    .toString()
+    .padStart(2, '0');
+  const secs = (clamped % 60).toString().padStart(2, '0');
+  return `${mins}:${secs}`;
 }
 
 export const VotingScreen: React.FC = () => {
@@ -33,11 +38,28 @@ export const VotingScreen: React.FC = () => {
   const voteState = isSolo ? soloVoteState : lobby?.voteState ?? null;
   const isHost = isSolo || lobby?.hostId === currentPlayerId;
 
-  const durationSeconds = voteState?.durationSeconds ?? 5;
+  const durationSeconds = voteState?.durationSeconds ?? 60;
   const [secondsLeft, setSecondsLeft] = useState<number>(durationSeconds);
   const resolvedOnceRef = useRef(false);
 
-  // Full 5-second countdown (never ends early)
+  // Track who still needs to cast their vote
+  const remainingPlayers = useMemo(() => {
+    if (!voteState) return [];
+    if (isSolo) {
+      return voteState.votesByPlayer[currentPlayerId]
+        ? []
+        : [{ id: currentPlayerId, name: 'You' }];
+    }
+    if (!lobby) return [];
+    return lobby.players.filter((p) => !voteState.votesByPlayer[p.id]);
+  }, [voteState, isSolo, lobby, currentPlayerId]);
+
+  const totalVoters = isSolo ? 1 : lobby?.players.length ?? 0;
+  const votedCount = Math.max(0, totalVoters - remainingPlayers.length);
+  const allPlayersVoted =
+    Boolean(voteState) && totalVoters > 0 && remainingPlayers.length === 0;
+
+  // Countdown up to 60s (resolves early if all players vote)
   useEffect(() => {
     if (!voteState || voteState.isResolved) return;
     resolvedOnceRef.current = false;
@@ -56,10 +78,10 @@ export const VotingScreen: React.FC = () => {
     return () => clearInterval(intervalId);
   }, [voteState?.startedAt, voteState?.durationSeconds, voteState?.isResolved]);
 
-  // Host (or solo player) resolves winner at 00:00
+  // Host (or solo player) resolves winner at 00:00 OR immediately once every player has voted
   useEffect(() => {
     if (!voteState || voteState.isResolved) return;
-    if (secondsLeft > 0) return;
+    if (secondsLeft > 0 && !allPlayersVoted) return;
     if (!isHost || resolvedOnceRef.current) return;
 
     resolvedOnceRef.current = true;
@@ -68,7 +90,16 @@ export const VotingScreen: React.FC = () => {
     } else {
       void resolveVote(currentPlayerId);
     }
-  }, [secondsLeft, voteState, isHost, isSolo, resolveSoloVote, resolveVote, currentPlayerId]);
+  }, [
+    secondsLeft,
+    allPlayersVoted,
+    voteState,
+    isHost,
+    isSolo,
+    resolveSoloVote,
+    resolveVote,
+    currentPlayerId,
+  ]);
 
   // Brief ~1.2s winner reveal highlight before auto-advancing all players to Gameplay
   useEffect(() => {
@@ -135,13 +166,16 @@ export const VotingScreen: React.FC = () => {
           >
             &lt; BACK TO LANDING
           </PixelButton>
-          <span className="font-silk text-xs sm:text-sm text-electric-cyan">
-            {isSolo
-              ? '1V1 VS CPU • OPENING VOTE'
-              : lobby
-                ? `PARTY ${lobby.code.slice(0, 3)}-${lobby.code.slice(3)} • ${lobby.players.length} PLAYERS`
-                : 'OPENING VOTE'}
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-silk text-xs sm:text-sm text-electric-cyan">
+              {isSolo
+                ? 'PLAYER VS CPU • OPENING VOTE'
+                : lobby
+                  ? `PARTY ${lobby.code.slice(0, 3)}-${lobby.code.slice(3)} • ${lobby.players.length} PLAYERS`
+                  : 'OPENING VOTE'}
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 
@@ -157,7 +191,7 @@ export const VotingScreen: React.FC = () => {
           <div
             data-testid="voting-countdown"
             className={`font-silk text-4xl sm:text-5xl font-bold tracking-[0.15em] ${
-              secondsLeft <= 2 && !voteState?.isResolved
+              secondsLeft <= 10 && !voteState?.isResolved
                 ? 'animate-pulse text-warning-amber drop-shadow-[0_0_18px_rgba(251,191,36,0.75)]'
                 : 'text-electric-cyan drop-shadow-[0_0_16px_rgba(56,189,248,0.55)]'
             }`}
@@ -176,11 +210,36 @@ export const VotingScreen: React.FC = () => {
           >
             <div
               className={`h-full transition-[width] duration-200 ${
-                secondsLeft <= 2 ? 'bg-warning-amber' : 'bg-electric-cyan'
+                secondsLeft <= 10 ? 'bg-warning-amber' : 'bg-electric-cyan'
               }`}
               style={{ width: `${progressPercent}%` }}
             />
           </div>
+
+          {/* Live Vote Progress & Remaining Players Indicator */}
+          {voteState && totalVoters > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <span
+                data-testid="voting-progress-count"
+                className="border border-electric-cyan/60 bg-midnight-navy/90 px-2.5 py-1 font-pixel text-[0.55rem] uppercase text-electric-cyan"
+              >
+                {votedCount} / {totalVoters} VOTED
+              </span>
+              {!voteState.isResolved && remainingPlayers.length > 0 && (
+                <span
+                  data-testid="voting-remaining-players"
+                  className="border border-slate-pillar bg-space-black/80 px-2.5 py-1 font-silk text-xs text-warning-amber"
+                >
+                  Waiting for: {remainingPlayers.map((p) => p.name).join(', ')}
+                </span>
+              )}
+              {(voteState.isResolved || allPlayersVoted) && (
+                <span className="border border-success-mint bg-success-mint/15 px-2.5 py-1 font-pixel text-[0.55rem] uppercase text-success-mint">
+                  {allPlayersVoted ? 'ALL PLAYERS VOTED!' : "TIME'S UP!"}
+                </span>
+              )}
+            </div>
+          )}
 
           <h1 className="mt-4 font-pixel text-xs sm:text-sm uppercase tracking-wider text-pure-white">
             {voteState?.isResolved

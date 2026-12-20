@@ -155,7 +155,43 @@ describe('Epic 7: Critics Score, Best Line & Winner Awards (criticEngine unit te
     expect(report.wasTieBreaker).toBe(true);
     expect(report.winner?.id).toBe('p2');
     expect(report.rankedPlayers[0].id).toBe('p2');
-    expect(report.tieBreakerReason).toMatch(/Best Story Line/i);
+    expect(report.tieBreakerReason).toMatch(/Story Grammar & Critics score \(\d+\.\d{2} vs \d+\.\d{2}\)/i);
+  });
+
+  it('awards Best Story Line for grammatical accuracy and story flow even when written by a lower-scoring player', () => {
+    const highPointsOffTopic = makeCommit({
+      id: 'c-high',
+      playerId: 'p1',
+      playerName: 'Nova',
+      sentence: 'bananas luminous pizza PIZZA the the',
+      assignedWord: SAMPLE_WORD,
+      wordDecision: 'accepted',
+      wordUsed: true,
+      pointsDelta: 5,
+    });
+    const lowerPointsCohesive = makeCommit({
+      id: 'c-flow',
+      playerId: 'p2',
+      playerName: 'Orion',
+      sentence: 'Suddenly, Orion stepped through the forgotten constellation door inside the orbital library and listened closely.',
+      assignedWord: null,
+      wordDecision: 'none',
+      wordUsed: false,
+      pointsDelta: 3,
+    });
+
+    const report = evaluateStory({
+      openingSentence: OPENER,
+      commits: [highPointsOffTopic, lowerPointsCohesive],
+      players: [
+        { ...PLAYER_A, points: 10 },
+        { ...PLAYER_B, points: 3 },
+      ],
+    });
+
+    // Player A still wins on total points, while Player B earns Best Story Line for grammar & story flow
+    expect(report.winner?.id).toBe('p1');
+    expect(report.bestLine?.commit.id).toBe('c-flow');
   });
 
   it('handles zero-line / all-timed-out matches gracefully without crashing', () => {
@@ -266,7 +302,9 @@ describe('Epic 7: Critics Score, Best Line & Winner Awards (ResultsScreen integr
     expect(screen.getByTestId('pixel-star-rating')).toBeInTheDocument();
     expect(screen.getByTestId('critic-quote')).toBeInTheDocument();
     expect(screen.getByTestId('winner-crown-card')).toHaveTextContent('Nova');
-    expect(screen.getByTestId('tie-breaker-note')).toHaveTextContent(/Best Story Line/i);
+    expect(screen.getByTestId('tie-breaker-note')).toHaveTextContent(
+      /Story Grammar & Critics score \(\d+\.\d{2} vs \d+\.\d{2}\)/i,
+    );
     expect(screen.getByTestId('best-line-card')).toHaveTextContent(
       'A luminous comet illuminated the secret observatory',
     );

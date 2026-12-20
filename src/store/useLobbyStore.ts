@@ -14,6 +14,7 @@ export const DEFAULT_PARTY_SETTINGS: PartySettings = {
   turnTimer: 30,
   randomWordEnabled: true,
   wordSpawnChance: 100,
+  allowPlayerTurns: false,
 };
 
 export function evaluateStartGate(lobby: PartyLobby | null): StartGateStatus {
@@ -178,12 +179,27 @@ export const useLobbyStore = create<LobbyStore>((set, get) => ({
     }
   },
 
-  syncGameplay: async (hostId, gameplay, players) => {
+  syncGameplay: async (actorId, gameplay, players) => {
     const current = get().lobby;
-    if (!current || current.hostId !== hostId) return;
-    const updated = await roomService.syncGameplay(current.code, hostId, gameplay, players);
+    if (!current) return;
+    const isHost = current.hostId === actorId;
+    const isAllowedRemoteTurn =
+      Boolean(current.settings.allowPlayerTurns) &&
+      current.gameplay?.turnOrder[current.gameplay.currentTurnIndex] === actorId;
+    if (!isHost && !isAllowedRemoteTurn) return;
+
+    const updated = await roomService.syncGameplay(current.code, actorId, gameplay, players);
     if (updated) {
       set({ lobby: updated });
+    } else if (isAllowedRemoteTurn) {
+      set({
+        lobby: {
+          ...current,
+          gameplay,
+          players,
+          status: gameplay.phase === 'finished' ? 'finished' : current.status,
+        },
+      });
     }
   },
 

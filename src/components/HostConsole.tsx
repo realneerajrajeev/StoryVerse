@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { computeSpeedMultiplier } from '../engine/turnEngine';
 import type { GameplayState, Player } from '../types/game';
 import {
   canRequestMicrophonePermission,
@@ -67,8 +68,12 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
   const [isRequestingMic, setIsRequestingMic] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
 
+  const isUnlimited = turnTimerSeconds <= 0;
   const secondsLeft =
     timerState.turnKey === activeTurnKey ? timerState.secondsLeft : turnTimerSeconds;
+  const liveSpeedMultiplier = isUnlimited
+    ? 1
+    : computeSpeedMultiplier(secondsLeft, turnTimerSeconds);
 
   const speechSupported = isSpeechRecognitionSupported();
   const speechSessionRef = useRef<SpeechSession | null>(null);
@@ -97,7 +102,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
     latestTranscriptRef.current = '';
     setTimerState({ turnKey: activeTurnKey, secondsLeft: turnTimerSeconds });
 
-    if (gameplay.phase !== 'active-turn') return;
+    if (gameplay.phase !== 'active-turn' || isUnlimited) return;
 
     const intervalId = setInterval(() => {
       setTimerState((prev) => {
@@ -118,9 +123,9 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
     };
   }, [gameplay.phase, activeTurnKey, turnTimerSeconds]);
 
-  // Handle timer expiration cleanly (00:00) only for the current active turn
+  // Handle timer expiration cleanly (00:00) only for the current active timed turn
   useEffect(() => {
-    if (gameplay.phase !== 'active-turn') return;
+    if (gameplay.phase !== 'active-turn' || isUnlimited) return;
     if (timerState.turnKey !== activeTurnKey || timerState.secondsLeft > 0) return;
     if (timedOutTurnKeyRef.current === activeTurnKey) return;
 
@@ -193,7 +198,8 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
       setInputHint('No speech detected yet — try again or use Text Mode.');
       return;
     }
-    onSubmitSentence(captured, false);
+    setTextInput(captured);
+    setInputHint('Voice captured — review and click SUBMIT when ready.');
   };
 
   const handleTextSubmit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -247,7 +253,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
                 data-testid="timer-paused-badge"
                 className="border border-slate-pillar bg-midnight-navy px-2.5 py-1 font-pixel text-[0.6rem] uppercase text-muted-star"
               >
-                TIMER PAUSED ({formatTimer(turnTimerSeconds)})
+                TIMER PAUSED ({isUnlimited ? '∞' : formatTimer(turnTimerSeconds)})
               </span>
             </div>
 
@@ -276,7 +282,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
                 ACTIVE SPEAKER: <span className="text-pure-white">{activePlayer?.name}</span>
               </div>
               <span className="border border-slate-pillar bg-midnight-navy px-2.5 py-1 font-pixel text-[0.6rem] uppercase text-muted-star">
-                TIMER PAUSED ({formatTimer(turnTimerSeconds)})
+                TIMER PAUSED ({isUnlimited ? '∞' : formatTimer(turnTimerSeconds)})
               </span>
             </div>
 
@@ -302,9 +308,9 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
                 <PixelButton
                   variant="ghost"
                   onClick={onSkipWord}
-                  className="w-full border-penalty-coral/80 text-penalty-coral hover:border-penalty-coral hover:text-penalty-coral sm:w-auto"
+                  className="w-full sm:w-auto"
                 >
-                  SKIP WORD (PENALTY)
+                  SKIP WORD
                 </PixelButton>
               </div>
             </div>
@@ -321,25 +327,35 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
                 </span>
                 {gameplay.wordDecision === 'accepted' && gameplay.rolledWord && (
                   <span className="border border-success-mint bg-success-mint/15 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-success-mint">
-                    USE: {gameplay.rolledWord.word.toUpperCase()} (+5 PTS)
+                    USE: {gameplay.rolledWord.word.toUpperCase()} (BASE +5 PTS)
                   </span>
                 )}
                 {gameplay.wordDecision === 'skipped' && (
-                  <span className="border border-penalty-coral bg-penalty-coral/15 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-penalty-coral">
-                    WORD SKIPPED (-2 PTS)
+                  <span className="border border-slate-pillar bg-midnight-navy px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-muted-star">
+                    WORD SKIPPED (BASE +3 PTS)
                   </span>
                 )}
               </div>
 
-              <div
-                data-testid="turn-countdown"
-                className={`font-silk text-xl sm:text-2xl font-bold tracking-[0.12em] ${
-                  secondsLeft < 10
-                    ? 'animate-pulse text-warning-amber drop-shadow-[0_0_12px_rgba(251,191,36,0.75)]'
-                    : 'text-electric-cyan drop-shadow-[0_0_10px_rgba(56,189,248,0.5)]'
-                }`}
-              >
-                {formatTimer(secondsLeft)}
+              <div className="flex items-center gap-2">
+                {liveSpeedMultiplier > 1 && (
+                  <span
+                    data-testid="live-speed-bonus"
+                    className="border border-electric-cyan bg-electric-cyan/15 px-2 py-0.5 font-pixel text-[0.52rem] uppercase text-electric-cyan"
+                  >
+                    {liveSpeedMultiplier}x SPEED
+                  </span>
+                )}
+                <div
+                  data-testid="turn-countdown"
+                  className={`font-silk text-xl sm:text-2xl font-bold tracking-[0.12em] ${
+                    !isUnlimited && secondsLeft < 10
+                      ? 'animate-pulse text-warning-amber drop-shadow-[0_0_12px_rgba(251,191,36,0.75)]'
+                      : 'text-electric-cyan drop-shadow-[0_0_10px_rgba(56,189,248,0.5)]'
+                  }`}
+                >
+                  {isUnlimited ? '∞' : formatTimer(secondsLeft)}
+                </div>
               </div>
             </div>
 

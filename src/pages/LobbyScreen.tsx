@@ -5,6 +5,7 @@ import { PartySettingsPanel } from '../components/PartySettingsPanel';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { MAX_LOBBY_PLAYERS } from '../services/realtime';
 import { evaluateStartGate, useLobbyStore } from '../store/useLobbyStore';
 import { useNavigationStore } from '../store/useNavigationStore';
@@ -113,11 +114,14 @@ export const LobbyScreen: React.FC = () => {
             </button>
           </div>
 
-          <div
-            data-testid="lobby-player-count"
-            className="font-pixel text-[0.65rem] sm:text-xs uppercase tracking-wider text-pure-white"
-          >
-            {lobby.players.length} / {MAX_LOBBY_PLAYERS} PLAYERS
+          <div className="flex items-center gap-2.5">
+            <div
+              data-testid="lobby-player-count"
+              className="font-pixel text-[0.6rem] sm:text-xs uppercase tracking-wider text-pure-white"
+            >
+              {lobby.players.length} / {MAX_LOBBY_PLAYERS} PLAYERS
+            </div>
+            <ThemeToggle />
           </div>
         </div>
       </header>

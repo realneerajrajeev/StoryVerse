@@ -32,32 +32,200 @@ const MASTERPIECE_QUOTES = [
   'Instant StoryVerse Hall of Fame material—rich vocabulary, stellar pacing, and unforgettable twists!',
 ];
 
+const STOPWORDS = new Set([
+  'the', 'and', 'for', 'that', 'with', 'this', 'from', 'have', 'were', 'was',
+  'are', 'but', 'not', 'you', 'your', 'they', 'their', 'them', 'she', 'her',
+  'his', 'him', 'our', 'out', 'all', 'one', 'two', 'into', 'onto', 'over',
+  'under', 'about', 'there', 'here', 'just', 'very', 'some', 'more', 'what',
+  'which', 'who', 'whom', 'will', 'would', 'could', 'should', 'had', 'has',
+  'been', 'being', 'than', 'also', 'only', 'even', 'much', 'many', 'such',
+]);
+
+const VERB_OR_AUX_WORDS = new Set([
+  'is', 'are', 'was', 'were', 'be', 'been', 'am', 'has', 'have', 'had', 'do',
+  'does', 'did', 'can', 'could', 'will', 'would', 'shall', 'should', 'may',
+  'might', 'must', 'ran', 'run', 'walk', 'saw', 'see', 'said', 'say', 'told',
+  'tell', 'found', 'find', 'made', 'make', 'took', 'take', 'gave', 'give',
+  'went', 'go', 'came', 'come', 'knew', 'know', 'felt', 'feel', 'heard',
+  'hear', 'looked', 'look', 'turned', 'opened', 'closed', 'grabbed', 'kept',
+  'left', 'stood', 'sat', 'spoke', 'wrote', 'read', 'sent', 'called', 'sang',
+  'flew', 'soared', 'shimmered', 'glowed', 'whispered', 'noticed', 'realized',
+  'decided', 'discovered', 'answered', 'laughed', 'shouted', 'dropped', 'pulled',
+]);
+
+const TRANSITION_CUES = new Set([
+  'suddenly', 'meanwhile', 'however', 'instead', 'immediately', 'before',
+  'after', 'while', 'when', 'although', 'because', 'finally', 'then', 'yet',
+  'still', 'soon', 'until', 'without', 'through', 'inside', 'behind', 'across',
+  'quickly', 'quietly', 'carefully', 'nervously', 'slowly', 'just',
+]);
+
 function extractWords(text: string): string[] {
   const matches = text.toLowerCase().match(/[a-z']+/g);
   return matches ? matches.filter((w) => w.length > 0) : [];
+}
+
+function extractContentStems(text: string): Set<string> {
+  const stems = new Set<string>();
+  for (const w of extractWords(text)) {
+    const clean = w.replace(/'/g, '');
+    if (clean.length < 4 || STOPWORDS.has(clean)) continue;
+    // Lightweight stem prefix (first 4-5 chars) so "printer"/"printed", "office"/"offices" match
+    stems.add(clean.length > 5 ? clean.slice(0, 5) : clean);
+  }
+  return stems;
 }
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function scoreGrammar(sentence: string, words: string[]): number {
+  const trimmed = sentence.trim();
+  if (!trimmed || words.length === 0) return 0;
+
+  let score = 0;
+
+  // 1. Proper opening capitalization (+6)
+  if (/^["'“‘]?[A-Z]/.test(trimmed)) {
+    score += 6;
+  }
+
+  // 2. Proper terminal punctuation (+7)
+  if (/[.!?]["'”’]?$/.test(trimmed)) {
+    score += 7;
+  }
+
+  // 3. Complete clause length & verb presence (+14)
+  if (words.length >= 5) {
+    score += 6;
+  } else if (words.length >= 3) {
+    score += 2;
+  }
+
+  const hasVerbLike = words.some(
+    (w) =>
+      VERB_OR_AUX_WORDS.has(w) ||
+      (w.length >= 5 && /(ed|ing|es|ized|ised)$/.test(w)),
+  );
+  if (hasVerbLike) {
+    score += 8;
+  }
+
+  // 4. Clean spacing & balanced punctuation (+8, penalized for errors)
+  let cleanliness = 8;
+  // Duplicate consecutive words like "the the"
+  for (let i = 1; i < words.length; i += 1) {
+    if (words[i] === words[i - 1]) {
+      cleanliness -= 4;
+      break;
+    }
+  }
+  // Excessive ALL-CAPS shouting (excluding acronyms like CEO/HR/CPU/VP/AI/Q3)
+  const rawTokens = trimmed.split(/\s+/);
+  const shoutingWords = rawTokens.filter(
+    (t) => /^[A-Z]{4,}$/.test(t.replace(/[^A-Za-z]/g, '')),
+  );
+  if (shoutingWords.length >= 2) {
+    cleanliness -= 4;
+  }
+  // Unbalanced double quotes or parentheses
+  const quoteCount = (trimmed.match(/"/g) ?? []).length;
+  const openParen = (trimmed.match(/\(/g) ?? []).length;
+  const closeParen = (trimmed.match(/\)/g) ?? []).length;
+  if (quoteCount % 2 !== 0 || openParen !== closeParen) {
+    cleanliness -= 3;
+  }
+  // Double punctuation noise like "???" or ",,,"
+  if (/[,.!?;:]{3,}/.test(trimmed)) {
+    cleanliness -= 3;
+  }
+
+  score += Math.max(0, cleanliness);
+  return clamp(score, 0, 35);
+}
+
+export interface SentenceFlowContext {
+  openingSentence?: string;
+  previousSentences?: string[];
+}
+
+function scoreStoryFlow(
+  sentence: string,
+  words: string[],
+  context?: SentenceFlowContext,
+): number {
+  if (words.length === 0) return 0;
+
+  const hasTransition = words.some((w) => TRANSITION_CUES.has(w));
+  const hasReferentialPronoun = words.some((w) =>
+    ['he', 'she', 'they', 'it', 'we', 'this', 'that', 'these', 'those', 'their', 'his', 'her'].includes(w),
+  );
+
+  // If no prior context was provided, score based on narrative connectivity cues
+  const contextParts = [
+    context?.openingSentence ?? '',
+    ...(context?.previousSentences ?? []).slice(-2),
+  ].filter((part) => part.trim().length > 0);
+
+  if (contextParts.length === 0) {
+    return clamp(16 + (hasTransition ? 8 : 0) + (hasReferentialPronoun ? 6 : 0), 0, 35);
+  }
+
+  const contextStems = extractContentStems(contextParts.join(' '));
+  const sentenceStems = extractContentStems(sentence);
+
+  let overlapCount = 0;
+  for (const stem of sentenceStems) {
+    if (contextStems.has(stem)) {
+      overlapCount += 1;
+    }
+  }
+
+  // Strong continuity reward for referencing ongoing story elements + smooth transitions
+  const overlapRatio =
+    sentenceStems.size > 0 ? overlapCount / sentenceStems.size : 0;
+  let flowScore = 6;
+  if (overlapCount >= 3) {
+    flowScore += 18 + Math.min(4, overlapRatio * 6);
+  } else if (overlapCount === 2) {
+    flowScore += 14 + Math.min(4, overlapRatio * 6);
+  } else if (overlapCount === 1) {
+    flowScore += 9 + Math.min(4, overlapRatio * 6);
+  } else if (!hasTransition && !hasReferentialPronoun) {
+    // Abrupt off-topic deviation penalty
+    flowScore = 2;
+  }
+
+  if (hasTransition) flowScore += 5;
+  if (hasReferentialPronoun) flowScore += 3;
+
+  return clamp(flowScore, 0, 35);
+}
+
 function scorePacing(wordCount: number): number {
   if (wordCount <= 0) return 0;
-  if (wordCount >= 8 && wordCount <= 22) return 30;
-  if (wordCount < 8) {
-    return Math.round((wordCount / 8) * 26);
+  if (wordCount >= 8 && wordCount <= 22) {
+    // Subtle continuous peak around 14 words for decimal-level differentiation
+    const distFromIdeal = Math.abs(wordCount - 14);
+    return clamp(15 - distFromIdeal * 0.12, 13.5, 15);
   }
-  // Gentle taper for very long sentences
+  if (wordCount < 8) {
+    return (wordCount / 8) * 12;
+  }
   const overflow = wordCount - 22;
-  return clamp(Math.round(30 - overflow * 0.8), 16, 30);
+  return clamp(15 - overflow * 0.5, 8, 15);
 }
 
 function scoreVocabulary(words: string[]): number {
   if (words.length === 0) return 0;
   const uniqueRatio = new Set(words).size / words.length;
-  const richWords = words.filter((w) => w.length >= 6).length;
-  const richBonus = Math.min(14, richWords * 3.5);
-  return clamp(Math.round(uniqueRatio * 16 + richBonus), 0, 30);
+  const richCount = words.filter((w) => w.length >= 6).length;
+  const richRatio = richCount / words.length;
+  const avgWordLen =
+    words.reduce((sum, w) => sum + w.length, 0) / words.length;
+  const lenBonus = clamp((avgWordLen - 3.5) * 0.6, 0, 2);
+  return clamp(uniqueRatio * 4.5 + Math.min(3.5, richRatio * 9) + lenBonus, 0, 10);
 }
 
 function scoreExpressiveness(sentence: string): number {
@@ -70,19 +238,24 @@ function scoreExpressiveness(sentence: string): number {
   return clamp(score, 0, 15);
 }
 
-export function scoreSentence(commit: StoryCommit): number {
+export function scoreSentence(
+  commit: StoryCommit,
+  context?: SentenceFlowContext,
+): number {
   const trimmed = commit.sentence.trim();
   if (commit.timedOut || trimmed.length === 0) {
     return 0;
   }
 
   const words = extractWords(trimmed);
-  const pacing = scorePacing(words.length); // 0 - 30
-  const vocab = scoreVocabulary(words); // 0 - 30
-  const wordBonus = commit.wordUsed ? 25 : commit.assignedWord === null ? 10 : 0; // 0 - 25
-  const expressiveness = scoreExpressiveness(trimmed); // 0 - 15
+  const grammar = scoreGrammar(trimmed, words); // 0 - 35 (grammatical accuracy & structure)
+  const flow = scoreStoryFlow(trimmed, words, context); // 0 - 35 (continuity with story)
+  const pacing = scorePacing(words.length); // 0 - 15 (natural sentence length)
+  const vocab = scoreVocabulary(words); // 0 - 10 (vocabulary variety)
+  const wordCraftBonus = commit.wordUsed ? 5 : 0; // 0 - 5 (small bonus; points never override quality)
 
-  return clamp(pacing + vocab + wordBonus + expressiveness, 0, 100);
+  const rawTotal = clamp(grammar + flow + pacing + vocab + wordCraftBonus, 0, 100);
+  return Math.round(rawTotal * 100) / 100;
 }
 
 function pickQuote(criticsScore: number, validCount: number, seed: number): string {
@@ -118,10 +291,13 @@ export function evaluateStory(input: EvaluateStoryInput): CriticReport {
     (c) => !c.timedOut && c.sentence.trim().length > 0,
   );
 
-  // Score every valid commit deterministically
-  const scoredCommits: BestLineAward[] = validCommits.map((commit) => ({
+  // Score every valid commit deterministically with full story context (grammar + flow)
+  const scoredCommits: BestLineAward[] = validCommits.map((commit, idx) => ({
     commit,
-    sentenceScore: scoreSentence(commit),
+    sentenceScore: scoreSentence(commit, {
+      openingSentence: input.openingSentence?.text ?? '',
+      previousSentences: validCommits.slice(0, idx).map((c) => c.sentence),
+    }),
   }));
 
   // Select Best Story Line (highest score; earliest commit breaks exact score ties)
@@ -165,7 +341,7 @@ export function evaluateStory(input: EvaluateStoryInput): CriticReport {
         : 75;
 
     const avgPacing = Math.round(
-      validCommits.reduce((sum, c) => sum + (scorePacing(extractWords(c.sentence).length) / 30) * 100, 0) /
+      validCommits.reduce((sum, c) => sum + (scorePacing(extractWords(c.sentence).length) / 15) * 100, 0) /
         validCommits.length,
     );
 
@@ -212,21 +388,40 @@ export function evaluateStory(input: EvaluateStoryInput): CriticReport {
       tieBreakerReason = null;
     } else {
       wasTieBreaker = true;
-      const topIds = new Set(topPlayers.map((p) => p.id));
-      let bestTiedAward: BestLineAward | null = null;
+      // Compare tied players by their decimal-precision average Story Grammar & Critics score
+      // (with their highest single sentence decimal score as secondary precision tie-breaker).
+      const tiedStats = topPlayers.map((player) => {
+        const playerAwards = scoredCommits.filter((e) => e.commit.playerId === player.id);
+        const avgScore =
+          playerAwards.length > 0
+            ? Math.round(
+                (playerAwards.reduce((sum, e) => sum + e.sentenceScore, 0) /
+                  playerAwards.length) *
+                  100,
+              ) / 100
+            : 0;
+        const bestSingle =
+          playerAwards.length > 0
+            ? Math.max(...playerAwards.map((e) => e.sentenceScore))
+            : 0;
+        return { player, avgScore, bestSingle, count: playerAwards.length };
+      });
 
-      for (const entry of scoredCommits) {
-        if (!topIds.has(entry.commit.playerId)) continue;
-        if (!bestTiedAward || entry.sentenceScore > bestTiedAward.sentenceScore) {
-          bestTiedAward = entry;
-        }
-      }
+      tiedStats.sort((a, b) => {
+        if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
+        if (b.bestSingle !== a.bestSingle) return b.bestSingle - a.bestSingle;
+        return 0;
+      });
 
-      if (bestTiedAward) {
-        winner =
-          topPlayers.find((p) => p.id === bestTiedAward!.commit.playerId) ??
-          topPlayers[0];
-        tieBreakerReason = `Tied at ${maxPoints} PTS — crowned via highest-scoring Best Story Line!`;
+      const topStat = tiedStats[0];
+      const runnerUpStat = tiedStats[1];
+
+      if (topStat && topStat.count > 0) {
+        winner = topStat.player;
+        const comparison = runnerUpStat
+          ? `${topStat.avgScore.toFixed(2)} vs ${runnerUpStat.avgScore.toFixed(2)}`
+          : `${topStat.avgScore.toFixed(2)}`;
+        tieBreakerReason = `Tied at ${maxPoints} PTS — won via Story Grammar & Critics score (${comparison})!`;
       } else {
         winner = topPlayers[0];
         tieBreakerReason = `Tied at ${maxPoints} PTS — no lines submitted, awarded by turn order.`;

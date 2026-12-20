@@ -178,9 +178,9 @@ describe('Epic 6: 1v1 vs CPU Mode (end-to-end integration)', () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
 
-    // Both commits are on the timeline, scores updated, and Round 1 is complete
+    // Both commits are on the timeline, scores updated (human fast 3*3=9 PTS, CPU 3 PTS), and Round 1 is complete
     expect(screen.queryByTestId('cpu-thinking-bar')).not.toBeInTheDocument();
-    expect(screen.getByTestId('score-pill-human-1')).toHaveTextContent('3 PTS');
+    expect(screen.getByTestId('score-pill-human-1')).toHaveTextContent('9 PTS');
     expect(screen.getByTestId(`score-pill-${CPU_PLAYER_ID}`)).toHaveTextContent('3 PTS');
     expect(screen.getByText(/ROUND 1 COMPLETE!/i)).toBeInTheDocument();
 
@@ -190,7 +190,7 @@ describe('Epic 6: 1v1 vs CPU Mode (end-to-end integration)', () => {
     });
     expect(screen.getByTestId('gameplay-round-indicator')).toHaveTextContent('ROUND 2');
     expect(screen.getByTestId('gameplay-turn-progress')).toHaveTextContent('TURN 1 / 2');
-    expect(screen.getByTestId('score-pill-human-1')).toHaveTextContent('3 PTS');
+    expect(screen.getByTestId('score-pill-human-1')).toHaveTextContent('9 PTS');
 
     // Complete Round 2 human + CPU turns, then END & SCORE STORY
     await act(async () => {

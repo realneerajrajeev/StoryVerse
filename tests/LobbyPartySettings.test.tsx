@@ -208,7 +208,7 @@ describe('Epic 3: Lobby & Party Settings (US-3.1, US-3.2)', () => {
 
       // Advances to VotingScreen
       expect(await screen.findByText(/opening sentence voting/i)).toBeInTheDocument();
-      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('00:05');
+      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('01:00');
 
       // Late joiner is blocked with GAME_STARTED
       const lateResult = await roomService.joinRoom(

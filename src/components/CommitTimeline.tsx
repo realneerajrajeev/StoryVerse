@@ -39,16 +39,13 @@ function renderSentenceWithHighlight(sentence: string, wordToHighlight: string |
 }
 
 function pointsBadgeClasses(points: StoryCommit['pointsDelta']): string {
-  switch (points) {
-    case 5:
-      return 'border-success-mint bg-success-mint/15 text-success-mint';
-    case 3:
-      return 'border-warning-amber bg-warning-amber/15 text-warning-amber';
-    case -2:
-      return 'border-penalty-coral bg-penalty-coral/15 text-penalty-coral';
-    default:
-      return 'border-slate-pillar bg-midnight-navy text-muted-star';
+  if (points >= 5) {
+    return 'border-success-mint bg-success-mint/15 text-success-mint';
   }
+  if (points > 0) {
+    return 'border-warning-amber bg-warning-amber/15 text-warning-amber';
+  }
+  return 'border-slate-pillar bg-midnight-navy text-muted-star';
 }
 
 function formatPoints(points: StoryCommit['pointsDelta']): string {
@@ -124,8 +121,16 @@ export const CommitTimeline: React.FC<CommitTimelineProps> = ({ commits }) => {
                 )}
               </div>
 
-              {/* Right: Points Badge */}
-              <div className="flex justify-end">
+              {/* Right: Points Badge + Speed Multiplier */}
+              <div className="flex items-center justify-end gap-1.5">
+                {commit.speedMultiplier && commit.speedMultiplier > 1 && commit.pointsDelta > 0 && (
+                  <span
+                    data-testid="speed-multiplier-badge"
+                    className="shrink-0 border border-electric-cyan bg-electric-cyan/15 px-1.5 py-1 font-pixel text-[0.5rem] uppercase text-electric-cyan"
+                  >
+                    {commit.speedMultiplier}x
+                  </span>
+                )}
                 <span
                   data-testid={`commit-points-${commit.id}`}
                   className={`shrink-0 border-2 px-2.5 py-1 font-pixel text-[0.6rem] uppercase ${pointsBadgeClasses(commit.pointsDelta)}`}

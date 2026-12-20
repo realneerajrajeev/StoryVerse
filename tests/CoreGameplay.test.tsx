@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { App } from '../src/App';
 import {
+  computeSpeedMultiplier,
   containsTargetWord,
   createInitialGameplayState,
   getAllVocabularyWords,
@@ -70,7 +71,31 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
       expect(containsTargetWord('They tried to catch the signal.', 'cat')).toBe(false);
     });
 
-    it('scores all 4 point tiers accurately (+5, +3, 0, -2)', () => {
+    it('scores base tiers (5 with random word, 3 without random word, 0 timeout) and applies exact second-wise speed multipliers for 60s, 45s, 30s, and 15s', () => {
+      // 60s brackets: 50-60 => x5, 40-50 => x4, 30-40 => x3, 20-30 => x2, 0-20 => x1
+      expect(computeSpeedMultiplier(55, 60)).toBe(5);
+      expect(computeSpeedMultiplier(45, 60)).toBe(4);
+      expect(computeSpeedMultiplier(35, 60)).toBe(3);
+      expect(computeSpeedMultiplier(25, 60)).toBe(2);
+      expect(computeSpeedMultiplier(10, 60)).toBe(1);
+
+      // 45s brackets: 35-45 => x4, 25-35 => x3, 15-25 => x2, 0-15 => x1
+      expect(computeSpeedMultiplier(40, 45)).toBe(4);
+      expect(computeSpeedMultiplier(30, 45)).toBe(3);
+      expect(computeSpeedMultiplier(20, 45)).toBe(2);
+      expect(computeSpeedMultiplier(10, 45)).toBe(1);
+
+      // 30s brackets: 20-30 => x3, 10-20 => x2, 0-10 => x1
+      expect(computeSpeedMultiplier(25, 30)).toBe(3);
+      expect(computeSpeedMultiplier(15, 30)).toBe(2);
+      expect(computeSpeedMultiplier(5, 30)).toBe(1);
+
+      // 15s brackets: 10-15 => x3, 5-10 => x2, 0-5 => x1
+      expect(computeSpeedMultiplier(12, 15)).toBe(3);
+      expect(computeSpeedMultiplier(7, 15)).toBe(2);
+      expect(computeSpeedMultiplier(2, 15)).toBe(1);
+
+      // Base 5 (1x when no timer provided)
       expect(
         scoreTurnSubmission({
           sentence: 'A luminous comet crossed the sky.',
@@ -78,17 +103,33 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
           assignedWord: SAMPLE_WORD,
           timedOut: false,
         }),
-      ).toEqual({ pointsDelta: 5, wordUsed: true, timedOut: false });
+      ).toEqual({ pointsDelta: 5, basePoints: 5, speedMultiplier: 1, wordUsed: true, timedOut: false });
 
+      // 60s timer at 55s remaining -> x5 (5 * 5 = 25)
       expect(
         scoreTurnSubmission({
-          sentence: 'A bright comet crossed the sky.',
+          sentence: 'A luminous comet crossed the sky.',
           wordDecision: 'accepted',
           assignedWord: SAMPLE_WORD,
           timedOut: false,
+          secondsRemaining: 55,
+          turnTimerSeconds: 60,
         }),
-      ).toEqual({ pointsDelta: -2, wordUsed: false, timedOut: false });
+      ).toEqual({ pointsDelta: 25, basePoints: 5, speedMultiplier: 5, wordUsed: true, timedOut: false });
 
+      // 30s timer at 15s remaining -> x2 (5 * 2 = 10)
+      expect(
+        scoreTurnSubmission({
+          sentence: 'A luminous comet crossed the sky.',
+          wordDecision: 'accepted',
+          assignedWord: SAMPLE_WORD,
+          timedOut: false,
+          secondsRemaining: 15,
+          turnTimerSeconds: 30,
+        }),
+      ).toEqual({ pointsDelta: 10, basePoints: 5, speedMultiplier: 2, wordUsed: true, timedOut: false });
+
+      // Valid sentence without using random word -> base 3
       expect(
         scoreTurnSubmission({
           sentence: 'We skipped the challenge word.',
@@ -96,17 +137,21 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
           assignedWord: SAMPLE_WORD,
           timedOut: false,
         }),
-      ).toEqual({ pointsDelta: -2, wordUsed: false, timedOut: false });
+      ).toEqual({ pointsDelta: 3, basePoints: 3, speedMultiplier: 1, wordUsed: false, timedOut: false });
 
+      // 30s timer at 24s remaining without random word -> x3 (3 * 3 = 9)
       expect(
         scoreTurnSubmission({
           sentence: 'The door creaked open slowly.',
           wordDecision: 'none',
           assignedWord: null,
           timedOut: false,
+          secondsRemaining: 24,
+          turnTimerSeconds: 30,
         }),
-      ).toEqual({ pointsDelta: 3, wordUsed: false, timedOut: false });
+      ).toEqual({ pointsDelta: 9, basePoints: 3, speedMultiplier: 3, wordUsed: false, timedOut: false });
 
+      // Timed out -> 0 PTS
       expect(
         scoreTurnSubmission({
           sentence: '',
@@ -114,7 +159,7 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
           assignedWord: SAMPLE_WORD,
           timedOut: true,
         }),
-      ).toEqual({ pointsDelta: 0, wordUsed: false, timedOut: true });
+      ).toEqual({ pointsDelta: 0, basePoints: 0, speedMultiplier: 1, wordUsed: false, timedOut: true });
     });
   });
 
@@ -159,7 +204,7 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
       expect(screen.getByTestId('gameplay-round-indicator')).toHaveTextContent('ROUND 1');
       expect(screen.getByTestId('gameplay-turn-progress')).toHaveTextContent('TURN 1 / 2');
 
-      // Turn 1 (HostAlice): Accept word and submit sentence containing "luminous" -> +5 PTS
+      // Turn 1 (HostAlice): Accept word and submit quickly on 30s timer (20-30s left => x3) -> 5 * 3 = +15 PTS
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /accept word/i }));
       });
@@ -171,17 +216,17 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
         fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
       });
 
-      expect(screen.getByText('+5 PTS')).toBeInTheDocument();
-      expect(screen.getByTestId(`score-pill-${host.id}`)).toHaveTextContent('5 PTS');
+      expect(screen.getByText('+15 PTS')).toBeInTheDocument();
+      expect(screen.getByTestId(`score-pill-${host.id}`)).toHaveTextContent('15 PTS');
       // Highlighted word inside <mark>
       const marks = document.querySelectorAll('mark');
       expect(marks).toHaveLength(1);
       expect(marks[0].textContent?.toLowerCase()).toBe('luminous');
 
-      // Turn 2 (GuestBob): Skip word (penalty) and submit -> -2 PTS (negative cumulative total allowed)
+      // Turn 2 (GuestBob): Skip word and submit quickly on 30s timer (20-30s left => x3) -> 3 * 3 = +9 PTS
       expect(screen.getByTestId('gameplay-turn-progress')).toHaveTextContent('TURN 2 / 2');
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: /skip word \(penalty\)/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^skip word$/i }));
       });
 
       const input2 = screen.getByLabelText(/story sentence input/i);
@@ -190,8 +235,8 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
         fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
       });
 
-      expect(screen.getAllByText('-2 PTS').length).toBeGreaterThanOrEqual(2);
-      expect(screen.getByTestId(`score-pill-${guest.id}`)).toHaveTextContent('-2 PTS');
+      expect(screen.getByText('+9 PTS')).toBeInTheDocument();
+      expect(screen.getByTestId(`score-pill-${guest.id}`)).toHaveTextContent('9 PTS');
 
       // Round 1 Complete -> NEXT ROUND & END & SCORE STORY visible
       expect(screen.getByText(/round 1 complete/i)).toBeInTheDocument();
@@ -199,10 +244,10 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
         fireEvent.click(screen.getByRole('button', { name: /next round/i }));
       });
 
-      // Round 2 preserves cumulative points (5 and -2) and prior commits
+      // Round 2 preserves cumulative points (15 and 9) and prior commits
       expect(screen.getByTestId('gameplay-round-indicator')).toHaveTextContent('ROUND 2');
-      expect(screen.getByTestId(`score-pill-${host.id}`)).toHaveTextContent('5 PTS');
-      expect(screen.getByTestId(`score-pill-${guest.id}`)).toHaveTextContent('-2 PTS');
+      expect(screen.getByTestId(`score-pill-${host.id}`)).toHaveTextContent('15 PTS');
+      expect(screen.getByTestId(`score-pill-${guest.id}`)).toHaveTextContent('9 PTS');
 
       // Force round-end and click END & SCORE STORY -> ResultsScreen
       act(() => {
@@ -232,7 +277,7 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
         hostId: host.id,
         players: [host, guest],
         status: 'in-progress',
-        settings: { turnTimer: 15, randomWordEnabled: false, wordSpawnChance: 100 },
+        settings: { turnTimer: 30, randomWordEnabled: false, wordSpawnChance: 100 },
         createdAt: Date.now(),
         openingSentence: { id: 's1', genre: 'Sci-Fi', text: 'Gravity vanished suddenly.' },
         gameplay: {
@@ -253,9 +298,9 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
 
       render(<App />);
 
-      expect(screen.getByTestId('turn-countdown')).toHaveTextContent('00:15');
+      expect(screen.getByTestId('turn-countdown')).toHaveTextContent('00:30');
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(15000);
+        await vi.advanceTimersByTimeAsync(30000);
       });
 
       expect(screen.getAllByText('0 PTS').length).toBeGreaterThanOrEqual(2);
@@ -315,8 +360,17 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
         fireEvent.click(screen.getByRole('button', { name: /end voice/i }));
       });
 
+      // END VOICE populates the input without auto-submitting; only SUBMIT sends the turn
+      const sentenceInput = screen.getByLabelText(/story sentence input/i) as HTMLInputElement;
+      expect(sentenceInput.value).toBe('Voice captured cosmic line.');
+      expect(screen.queryByText('+9 PTS')).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+      });
+
       expect(screen.getByText('Voice captured cosmic line.')).toBeInTheDocument();
-      expect(screen.getByText('+3 PTS')).toBeInTheDocument();
+      expect(screen.getByText('+9 PTS')).toBeInTheDocument();
     });
 
     it('keeps non-host screens strictly VIEW-ONLY with zero input or round controls', () => {
@@ -471,6 +525,98 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
       expect(containsTargetWord('She opened her blue umbrella by the lobby door.', 'blue umbrella')).toBe(true);
       expect(containsTargetWord('The promotion came out of the blue!', 'out of the blue')).toBe(true);
       expect(containsTargetWord('She carried a blue bag and an umbrella.', 'blue umbrella')).toBe(false);
+    });
+
+    it('lets the active non-host player play from their own device when Host enables allowPlayerTurns', async () => {
+      const host = makePlayer('remote-host-self', 'RemoteHost', true);
+      const me = makePlayer(usePlayerStore.getState().id, 'RemoteGuest', false);
+      const lobby: PartyLobby = {
+        code: '777888',
+        hostId: host.id,
+        players: [host, me],
+        status: 'in-progress',
+        settings: {
+          turnTimer: 30,
+          randomWordEnabled: true,
+          wordSpawnChance: 100,
+          allowPlayerTurns: true,
+        },
+        createdAt: Date.now(),
+        openingSentence: { id: 's-remote', genre: 'Office Mystery', text: 'The office printer hummed.' },
+        gameplay: {
+          round: 1,
+          turnOrder: [me.id, host.id],
+          currentTurnIndex: 0,
+          phase: 'word-decision',
+          rolledWord: SAMPLE_WORD,
+          wordDecision: null,
+          turnStartedAt: null,
+          commits: [],
+          usedWordIds: [SAMPLE_WORD.id],
+        },
+      };
+      __seedLocalRoomForTest(lobby);
+      useLobbyStore.setState({ lobby });
+      useNavigationStore.getState().setActiveScreen('gameplay');
+
+      render(<App />);
+
+      // Because allowPlayerTurns is true and it is RemoteGuest's turn, RemoteGuest sees ACCEPT WORD & controls
+      expect(screen.queryByTestId('view-only-bar')).not.toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /accept word/i }));
+      });
+
+      const input = screen.getByLabelText(/story sentence input/i);
+      fireEvent.change(input, { target: { value: 'A luminous memo slipped out of the jammed tray.' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^submit$/i }));
+      });
+
+      expect(screen.getByText(/memo slipped out of the jammed tray/i)).toBeInTheDocument();
+      expect(document.querySelector('mark')?.textContent?.toLowerCase()).toBe('luminous');
+      // Now it is RemoteHost's turn -> RemoteGuest switches cleanly to VIEW-ONLY waiting for RemoteHost
+      expect(screen.getByTestId('view-only-bar')).toBeInTheDocument();
+      expect(screen.getByText(/waiting for remotehost to play from their device/i)).toBeInTheDocument();
+    });
+
+    it('supports Unlimited (0) turn timer showing ∞ without auto-timing out', async () => {
+      vi.useFakeTimers();
+      const host = makePlayer(usePlayerStore.getState().id, 'UnlimHost', true);
+      const guest = makePlayer('guest-u', 'UnlimGuest', false);
+      const lobby: PartyLobby = {
+        code: '909090',
+        hostId: host.id,
+        players: [host, guest],
+        status: 'in-progress',
+        settings: { turnTimer: 0, randomWordEnabled: false, wordSpawnChance: 100 },
+        createdAt: Date.now(),
+        openingSentence: { id: 's-u', genre: 'Office Comedy', text: 'The coffee machine spoke.' },
+        gameplay: {
+          round: 1,
+          turnOrder: [host.id, guest.id],
+          currentTurnIndex: 0,
+          phase: 'active-turn',
+          rolledWord: null,
+          wordDecision: 'none',
+          turnStartedAt: Date.now(),
+          commits: [],
+          usedWordIds: [],
+        },
+      };
+      __seedLocalRoomForTest(lobby);
+      useLobbyStore.setState({ lobby });
+      useNavigationStore.getState().setActiveScreen('gameplay');
+
+      render(<App />);
+
+      expect(screen.getByTestId('turn-countdown')).toHaveTextContent('∞');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120000);
+      });
+      // Still active with zero timeout commits
+      expect(screen.getByTestId('turn-countdown')).toHaveTextContent('∞');
+      expect(screen.queryByText(/turn timed out/i)).not.toBeInTheDocument();
     });
   });
 });

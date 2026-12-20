@@ -4,16 +4,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        'space-black': '#040712',
-        'midnight-navy': '#0A132C',
-        'slate-pillar': '#1B2B52',
-        'electric-cyan': '#38BDF8',
-        'sky-glow': '#7CC8FF',
-        'pure-white': '#FFFFFF',
-        'muted-star': '#94A3B8',
-        'success-mint': '#4ADE80',
-        'warning-amber': '#FACC15',
-        'penalty-coral': '#F87171',
+        'space-black': 'rgb(var(--sv-space-black) / <alpha-value>)',
+        'midnight-navy': 'rgb(var(--sv-midnight-navy) / <alpha-value>)',
+        'slate-pillar': 'rgb(var(--sv-slate-pillar) / <alpha-value>)',
+        'electric-cyan': 'rgb(var(--sv-electric-cyan) / <alpha-value>)',
+        'sky-glow': 'rgb(var(--sv-sky-glow) / <alpha-value>)',
+        'pure-white': 'rgb(var(--sv-pure-white) / <alpha-value>)',
+        'muted-star': 'rgb(var(--sv-muted-star) / <alpha-value>)',
+        'success-mint': 'rgb(var(--sv-success-mint) / <alpha-value>)',
+        'warning-amber': 'rgb(var(--sv-warning-amber) / <alpha-value>)',
+        'penalty-coral': 'rgb(var(--sv-penalty-coral) / <alpha-value>)',
       },
       fontFamily: {
         pixel: ['"Press Start 2P"', 'monospace'],

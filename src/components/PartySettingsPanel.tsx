@@ -6,15 +6,17 @@ export interface PartySettingsPanelProps {
   settings: PartySettings;
   isHost: boolean;
   onChange: (partial: Partial<PartySettings>) => void;
+  showRemoteTurnOption?: boolean;
 }
 
-const TURN_TIMERS: PartySettings['turnTimer'][] = [15, 30, 45, 60];
+const TURN_TIMERS: PartySettings['turnTimer'][] = [30, 45, 60, 0];
 const SPAWN_CHANCES: PartySettings['wordSpawnChance'][] = [25, 50, 100];
 
 export const PartySettingsPanel: React.FC<PartySettingsPanelProps> = ({
   settings,
   isHost,
   onChange,
+  showRemoteTurnOption = true,
 }) => {
   return (
     <aside
@@ -41,12 +43,15 @@ export const PartySettingsPanel: React.FC<PartySettingsPanelProps> = ({
         <div className="grid grid-cols-4 gap-2">
           {TURN_TIMERS.map((seconds) => {
             const active = settings.turnTimer === seconds;
+            const isUnlimited = seconds === 0;
             return (
               <button
                 key={seconds}
                 type="button"
                 disabled={!isHost}
                 aria-pressed={active}
+                aria-label={isUnlimited ? 'Unlimited' : undefined}
+                title={isUnlimited ? 'Unlimited (No Timer)' : `${seconds} seconds`}
                 onClick={() => onChange({ turnTimer: seconds })}
                 className={`border-2 py-2 font-silk text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow disabled:cursor-not-allowed ${
                   active
@@ -54,7 +59,7 @@ export const PartySettingsPanel: React.FC<PartySettingsPanelProps> = ({
                     : 'border-slate-pillar bg-space-black/70 text-muted-star hover:border-electric-cyan/60'
                 } ${!isHost ? 'opacity-70' : ''}`}
               >
-                {seconds}s
+                {isUnlimited ? '∞' : `${seconds}s`}
               </button>
             );
           })}
@@ -119,6 +124,43 @@ export const PartySettingsPanel: React.FC<PartySettingsPanelProps> = ({
           })}
         </div>
       </div>
+
+      {/* Remote Player Turn Control (Group Party Host Option) */}
+      {showRemoteTurnOption && (
+        <div className="space-y-2 border-t-2 border-slate-pillar/70 pt-4">
+          <span className="block font-pixel text-[0.65rem] uppercase tracking-wider text-pure-white">
+            PLAYER OWN-DEVICE TURNS
+          </span>
+          <div className="grid grid-cols-2 gap-2">
+            {[false, true].map((allowRemote) => {
+              const active = Boolean(settings.allowPlayerTurns) === allowRemote;
+              return (
+                <button
+                  key={String(allowRemote)}
+                  type="button"
+                  disabled={!isHost}
+                  aria-pressed={active}
+                  onClick={() => onChange({ allowPlayerTurns: allowRemote })}
+                  className={`border-2 py-2 font-pixel text-[0.58rem] uppercase focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow disabled:cursor-not-allowed ${
+                    active
+                      ? allowRemote
+                        ? 'border-success-mint bg-success-mint/15 text-success-mint'
+                        : 'border-electric-cyan bg-electric-cyan/20 text-electric-cyan'
+                      : 'border-slate-pillar bg-space-black/70 text-muted-star'
+                  } ${!isHost ? 'opacity-70' : ''}`}
+                >
+                  {allowRemote ? 'OWN DEVICE' : 'HOST ONLY'}
+                </button>
+              );
+            })}
+          </div>
+          <p className="font-silk text-xs text-muted-star">
+            {settings.allowPlayerTurns
+              ? 'Active player accepts/submits turns from their own screen.'
+              : "Everyone speaks through the party creator's screen."}
+          </p>
+        </div>
+      )}
     </aside>
   );
 };

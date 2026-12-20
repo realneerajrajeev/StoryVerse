@@ -1,4 +1,5 @@
 import React from 'react';
+import { useThemeStore } from '../store/useThemeStore';
 
 export interface StarfieldBgProps {
   className?: string;
@@ -52,46 +53,56 @@ const PORTAL_EMBERS: EmberParticle[] = [
 ];
 
 export const StarfieldBg: React.FC<StarfieldBgProps> = ({ className = '' }) => {
+  const theme = useThemeStore((state) => state.theme);
+  const isLight = theme === 'light';
+
   return (
     <div
       aria-hidden="true"
       data-testid="starfield-bg"
-      className={`pointer-events-none fixed inset-0 z-0 overflow-hidden bg-space-black ${className}`}
+      className={`pointer-events-none fixed inset-0 z-0 overflow-hidden bg-space-black transition-colors duration-300 ${className}`}
     >
-      {/* Bespoke 16-bit Cosmic Stone Portal & Adventurer Pixel Art Backdrop */}
+      {/* Bespoke 16-bit Pixel Art Backdrop (Dark Cosmic Portal vs Light Sunlit Sky Portal) */}
       <div
-        className="pixelated absolute inset-0 bg-cover bg-center bg-no-repeat opacity-90"
-        style={{ backgroundImage: "url('/cosmic-portal-bg.jpg')" }}
-      />
-
-      {/* Atmospheric vignette for crisp text readability while keeping portal luminous */}
-      <div
-        className="absolute inset-0"
+        className="pixelated absolute inset-0 bg-cover bg-center bg-no-repeat opacity-90 transition-all duration-300"
         style={{
-          background:
-            'radial-gradient(circle at 50% 48%, rgba(4, 7, 18, 0.22) 0%, rgba(4, 7, 18, 0.56) 55%, rgba(4, 7, 18, 0.88) 100%)',
+          backgroundImage: isLight
+            ? "url('/cosmic-portal-light-bg.jpg')"
+            : "url('/cosmic-portal-bg.jpg')",
         }}
       />
 
-      {/* Animated swirling cyan portal energy aura */}
+      {/* Theme-aware atmospheric sky/vignette keeping text razor-sharp while showing full pixel art */}
       <div
-        className="animate-portal-pulse absolute left-1/2 top-[50%] h-[320px] w-[320px] sm:h-[460px] sm:w-[460px] rounded-full blur-2xl"
+        className="absolute inset-0 transition-opacity duration-300"
         style={{
-          background:
-            'radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.12) 45%, transparent 72%)',
+          background: isLight
+            ? 'radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.28) 0%, rgba(235, 244, 255, 0.34) 55%, rgba(219, 234, 254, 0.55) 100%)'
+            : 'radial-gradient(circle at 50% 48%, rgba(4, 7, 18, 0.22) 0%, rgba(4, 7, 18, 0.56) 55%, rgba(4, 7, 18, 0.88) 100%)',
+        }}
+      />
+
+      {/* Animated swirling portal energy aura */}
+      <div
+        className="animate-portal-pulse absolute left-1/2 top-[50%] h-[300px] w-[300px] sm:h-[460px] sm:w-[460px] rounded-full blur-2xl"
+        style={{
+          background: isLight
+            ? 'radial-gradient(circle, rgba(56, 189, 248, 0.32) 0%, rgba(250, 204, 21, 0.16) 48%, transparent 72%)'
+            : 'radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(14, 165, 233, 0.12) 45%, transparent 72%)',
         }}
       />
 
       {/* Slow rotating conic portal shimmer */}
       <div
-        className="animate-portal-swirl absolute left-1/2 top-[50%] h-[260px] w-[260px] sm:h-[380px] sm:w-[380px] rounded-full opacity-25 blur-xl"
+        className="animate-portal-swirl absolute left-1/2 top-[50%] h-[250px] w-[250px] sm:h-[380px] sm:w-[380px] rounded-full opacity-25 blur-xl"
         style={{
-          background:
-            'conic-gradient(from 0deg, transparent 0deg, rgba(124, 200, 255, 0.55) 75deg, transparent 150deg, rgba(56, 189, 248, 0.45) 240deg, transparent 360deg)',
+          background: isLight
+            ? 'conic-gradient(from 0deg, transparent 0deg, rgba(2, 132, 199, 0.45) 75deg, transparent 150deg, rgba(245, 158, 11, 0.38) 240deg, transparent 360deg)'
+            : 'conic-gradient(from 0deg, transparent 0deg, rgba(124, 200, 255, 0.55) 75deg, transparent 150deg, rgba(56, 189, 248, 0.45) 240deg, transparent 360deg)',
         }}
       />
 
-      {/* Twinkling CSS pixel stars */}
+      {/* Twinkling CSS pixel stars / sunlit sparkles */}
       {STARS.map((star, idx) => (
         <span
           key={idx}
@@ -99,12 +110,14 @@ export const StarfieldBg: React.FC<StarfieldBgProps> = ({ className = '' }) => {
           className={`absolute ${star.size} ${
             star.cyan
               ? 'bg-electric-cyan shadow-[0_0_6px_rgba(56,189,248,0.85)]'
-              : 'bg-pure-white shadow-[0_0_4px_rgba(255,255,255,0.7)]'
+              : isLight
+                ? 'bg-warning-amber shadow-[0_0_6px_rgba(245,158,11,0.65)]'
+                : 'bg-pure-white shadow-[0_0_4px_rgba(255,255,255,0.7)]'
           } ${star.slow ? 'animate-pixel-twinkle-slow' : 'animate-pixel-twinkle'}`}
         />
       ))}
 
-      {/* Rising luminous cyan portal embers */}
+      {/* Rising luminous portal embers */}
       {PORTAL_EMBERS.map((ember, idx) => (
         <span
           key={idx}
@@ -117,13 +130,13 @@ export const StarfieldBg: React.FC<StarfieldBgProps> = ({ className = '' }) => {
               '--drift-x': ember.driftX,
             } as React.CSSProperties
           }
-          className={`animate-ember-rise absolute ${ember.size} bg-sky-glow shadow-[0_0_8px_rgba(56,189,248,0.9)]`}
+          className={`animate-ember-rise absolute ${ember.size} bg-electric-cyan shadow-[0_0_8px_rgba(56,189,248,0.9)]`}
         />
       ))}
 
       {/* Periodic pixel shooting star across upper sky */}
       <span
-        className="animate-shooting-star absolute left-[12%] top-[10%] h-[2px] w-14 bg-gradient-to-r from-transparent via-sky-glow to-pure-white opacity-0"
+        className="animate-shooting-star absolute left-[12%] top-[10%] h-[2px] w-14 bg-gradient-to-r from-transparent via-electric-cyan to-pure-white opacity-0"
         style={{ animationDelay: '2.5s' }}
       />
       <span

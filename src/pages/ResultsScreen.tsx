@@ -5,6 +5,7 @@ import { PixelButton } from '../components/PixelButton';
 import { PixelCopyIcon, PixelStarIcon } from '../components/PixelIcons';
 import { PixelStarRating } from '../components/PixelStarRating';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { evaluateStory, formatFullStoryForCopy } from '../engine/criticEngine';
 import { useGameStore } from '../store/useGameStore';
 import { useLobbyStore } from '../store/useLobbyStore';
@@ -113,9 +114,12 @@ export const ResultsScreen: React.FC = () => {
           <PixelButton variant="ghost" onClick={handleBack} className="px-3 py-2 text-[0.65rem]">
             &lt; BACK TO LANDING
           </PixelButton>
-          <span className="font-pixel text-xs uppercase text-electric-cyan">
-            CRITICS &amp; AWARDS
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-pixel text-[0.65rem] sm:text-xs uppercase text-electric-cyan">
+              CRITICS &amp; AWARDS
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 

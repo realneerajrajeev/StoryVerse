@@ -81,20 +81,20 @@ describe('Epic 1: Landing Page & Navigation', () => {
       const heading = screen.getByRole('heading', { level: 1, name: /complete the story/i });
       expect(heading).toBeInTheDocument();
 
-      expect(screen.getByRole('button', { name: /1v1 vs cpu/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /player vs cpu/i })).toBeInTheDocument();
       const groupBtn = screen.getByRole('button', { name: /group party/i });
       expect(groupBtn).toBeInTheDocument();
       expect(within(groupBtn).getByText('MAX 25')).toBeInTheDocument();
     });
 
-    it('opens the floating entry modal in 1v1 VS CPU mode when 1v1 VS CPU is clicked', async () => {
+    it('opens the floating entry modal in PLAYER VS CPU mode when PLAYER VS CPU is clicked', async () => {
       const user = userEvent.setup();
       render(<LandingScreen />);
 
-      await user.click(screen.getByRole('button', { name: /1v1 vs cpu/i }));
+      await user.click(screen.getByRole('button', { name: /player vs cpu/i }));
 
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('heading', { name: /1v1 vs cpu setup/i })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: /player vs cpu setup/i })).toBeInTheDocument();
       expect(useNavigationStore.getState().entryModal.mode).toBe('1v1-cpu');
     });
 
@@ -173,11 +173,27 @@ describe('Epic 1: Landing Page & Navigation', () => {
       const user = userEvent.setup();
       render(<LandingScreen />);
 
-      await user.click(screen.getByRole('button', { name: /1v1 vs cpu/i }));
+      await user.click(screen.getByRole('button', { name: /player vs cpu/i }));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
 
       await user.keyboard('{Escape}');
       expect(useNavigationStore.getState().entryModal.isOpen).toBe(false);
+    });
+
+    it('toggles between dark and light themes and persists preference to localStorage', async () => {
+      const user = userEvent.setup();
+      render(<LandingScreen />);
+
+      const toggleBtn = screen.getByTestId('theme-toggle');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+      await user.click(toggleBtn);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(window.localStorage.getItem('storyverse:theme')).toBe('light');
+
+      await user.click(toggleBtn);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+      expect(window.localStorage.getItem('storyverse:theme')).toBe('dark');
     });
   });
 });

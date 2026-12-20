@@ -69,34 +69,90 @@ export interface ScoreTurnInput {
   wordDecision: WordDecision;
   assignedWord: VocabularyWord | null;
   timedOut: boolean;
+  secondsRemaining?: number;
+  turnTimerSeconds?: number;
 }
 
 export interface ScoreTurnOutput {
-  pointsDelta: 5 | 3 | 0 | -2;
+  pointsDelta: number;
+  basePoints: 5 | 3 | 0;
+  speedMultiplier: number;
   wordUsed: boolean;
   timedOut: boolean;
+}
+
+export function computeSpeedMultiplier(
+  secondsRemaining?: number,
+  turnTimerSeconds?: number,
+): number {
+  if (
+    secondsRemaining === undefined ||
+    turnTimerSeconds === undefined ||
+    turnTimerSeconds <= 0
+  ) {
+    return 1;
+  }
+
+  const rem = Math.max(0, Math.min(turnTimerSeconds, secondsRemaining));
+
+  if (turnTimerSeconds >= 60) {
+    if (rem >= 50) return 5;
+    if (rem >= 40) return 4;
+    if (rem >= 30) return 3;
+    if (rem >= 20) return 2;
+    return 1;
+  }
+
+  if (turnTimerSeconds >= 45) {
+    if (rem >= 35) return 4;
+    if (rem >= 25) return 3;
+    if (rem >= 15) return 2;
+    return 1;
+  }
+
+  if (turnTimerSeconds >= 30) {
+    if (rem >= 20) return 3;
+    if (rem >= 10) return 2;
+    return 1;
+  }
+
+  // 15s timer (and shorter)
+  if (rem >= 10) return 3;
+  if (rem >= 5) return 2;
+  return 1;
 }
 
 export function scoreTurnSubmission(input: ScoreTurnInput): ScoreTurnOutput {
   const trimmed = input.sentence.trim();
   if (input.timedOut || trimmed.length === 0) {
-    return { pointsDelta: 0, wordUsed: false, timedOut: true };
-  }
-
-  if (input.wordDecision === 'skipped') {
-    return { pointsDelta: -2, wordUsed: false, timedOut: false };
-  }
-
-  if (input.wordDecision === 'accepted' && input.assignedWord) {
-    const used = containsTargetWord(trimmed, input.assignedWord.word);
     return {
-      pointsDelta: used ? 5 : -2,
-      wordUsed: used,
-      timedOut: false,
+      pointsDelta: 0,
+      basePoints: 0,
+      speedMultiplier: 1,
+      wordUsed: false,
+      timedOut: true,
     };
   }
 
-  return { pointsDelta: 3, wordUsed: false, timedOut: false };
+  const wordUsed = Boolean(
+    input.wordDecision === 'accepted' &&
+      input.assignedWord &&
+      containsTargetWord(trimmed, input.assignedWord.word),
+  );
+  const basePoints: 5 | 3 = wordUsed ? 5 : 3;
+  const speedMultiplier = computeSpeedMultiplier(
+    input.secondsRemaining,
+    input.turnTimerSeconds,
+  );
+  const pointsDelta = Math.round(basePoints * speedMultiplier);
+
+  return {
+    pointsDelta,
+    basePoints,
+    speedMultiplier,
+    wordUsed,
+    timedOut: false,
+  };
 }
 
 export function createInitialGameplayState(

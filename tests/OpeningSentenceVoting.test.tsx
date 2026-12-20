@@ -108,8 +108,10 @@ describe('Epic 4: Opening Sentence Voting (US-4.1)', () => {
       expect(lobby.voteState?.options).toHaveLength(4);
       const [opt0, opt1] = lobby.voteState!.options;
 
-      // Countdown starts at 00:05
-      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('00:05');
+      // Countdown starts at 01:00 (60 seconds) and shows remaining unvoted players
+      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('01:00');
+      expect(screen.getByTestId('voting-progress-count')).toHaveTextContent('0 / 2 VOTED');
+      expect(screen.getByTestId('voting-remaining-players')).toHaveTextContent(/HostVoter, GuestVoter/);
 
       // Host votes for opt0, then switches to opt1 -> strictly 1 vote total from host
       const btn0 = screen.getByRole('button', { name: new RegExp(opt0.text, 'i') });
@@ -119,6 +121,7 @@ describe('Epic 4: Opening Sentence Voting (US-4.1)', () => {
         fireEvent.click(btn0);
       });
       expect(screen.getByTestId(`vote-count-${opt0.id}`)).toHaveTextContent('1 VOTE');
+      expect(screen.getByTestId('voting-remaining-players')).toHaveTextContent('Waiting for: GuestVoter');
 
       await act(async () => {
         fireEvent.click(btn1);
@@ -127,19 +130,13 @@ describe('Epic 4: Opening Sentence Voting (US-4.1)', () => {
       expect(screen.getByTestId(`vote-count-${opt1.id}`)).toHaveTextContent('1 VOTE');
       expect(btn1).toHaveAttribute('aria-pressed', 'true');
 
-      // Guest also votes for opt1 -> 2 VOTES; countdown still runs full 5 seconds!
+      // Guest also votes for opt1 -> 2 VOTES; since ALL players voted, resolves immediately without waiting 60s!
       await act(async () => {
         await roomService.castVote(created.code, guest.id, opt1.id);
       });
       expect(screen.getByTestId(`vote-count-${opt1.id}`)).toHaveTextContent('2 VOTES');
-      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('00:05');
-
-      // Advance 5 seconds -> 00:00, cards lock, winner highlighted ("WINNING OPENER!")
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5000);
-      });
-      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('00:00');
       expect(screen.getByText('WINNING OPENER!')).toBeInTheDocument();
+      expect(screen.getByText('ALL PLAYERS VOTED!')).toBeInTheDocument();
       expect(btn0).toBeDisabled();
       expect(btn1).toBeDisabled();
 
@@ -151,8 +148,8 @@ describe('Epic 4: Opening Sentence Voting (US-4.1)', () => {
     });
   });
 
-  describe('Solo 1v1 vs CPU Opening Vote Flow', () => {
-    it('launches 5-second vote from SoloEntryScreen and advances to GameplayScreen with chosen opener pinned', async () => {
+  describe('Solo Player vs CPU Opening Vote Flow', () => {
+    it('launches 60-second vote from SoloEntryScreen and resolves immediately once the player votes', async () => {
       vi.useFakeTimers();
 
       usePlayerStore.getState().setName('SoloHero');
@@ -161,18 +158,16 @@ describe('Epic 4: Opening Sentence Voting (US-4.1)', () => {
       render(<App />);
 
       fireEvent.click(screen.getByRole('button', { name: /start opening vote/i }));
+      expect(screen.getByTestId('voting-countdown')).toHaveTextContent('01:00');
 
       const soloVote = useGameStore.getState().soloVoteState!;
       expect(soloVote.options).toHaveLength(4);
       const chosen = soloVote.options[2];
 
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(chosen.text, 'i') }));
-      expect(screen.getByTestId(`vote-count-${chosen.id}`)).toHaveTextContent('1 VOTE');
-
-      // Run full 5s countdown + 1.2s reveal
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(5000);
+        fireEvent.click(screen.getByRole('button', { name: new RegExp(chosen.text, 'i') }));
       });
+      expect(screen.getByTestId(`vote-count-${chosen.id}`)).toHaveTextContent('1 VOTE');
       expect(screen.getByText('WINNING OPENER!')).toBeInTheDocument();
 
       await act(async () => {

@@ -124,7 +124,7 @@ export const ProfilePartyModal: React.FC = () => {
   };
 
   const modalTitle = isSolo
-    ? '1V1 VS CPU SETUP'
+    ? 'PLAYER VS CPU SETUP'
     : activeTab === 'create'
       ? 'CREATE PARTY'
       : 'JOIN PARTY';
@@ -316,7 +316,7 @@ export const ProfilePartyModal: React.FC = () => {
           disabled={!isNameValid || isLoading}
           className="w-full py-3.5"
         >
-          {isLoading ? 'LOADING...' : isSolo ? 'START 1V1' : 'ENTER LOBBY'}
+          {isLoading ? 'LOADING...' : isSolo ? 'START MATCH' : 'ENTER LOBBY'}
         </PixelButton>
       </form>
     </PixelModal>

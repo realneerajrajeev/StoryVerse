@@ -56,12 +56,12 @@ export const LandingScreen: React.FC = () => {
       <PixelToast message={toastMessage} onDismiss={dismissToast} />
 
       {/* Center Hero Section matching reference cosmic portal design */}
-      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-4 py-8 text-center sm:px-6 sm:py-12">
+      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-4 py-6 text-center sm:px-6 sm:py-12">
         <motion.p
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="mb-5 inline-flex items-center gap-2 border border-electric-cyan/75 bg-space-black/75 px-4 py-1.5 font-pixel text-[0.58rem] sm:text-[0.68rem] uppercase tracking-[0.16em] text-sky-glow shadow-[0_0_16px_rgba(56,189,248,0.22)]"
+          className="mb-4 sm:mb-5 inline-flex items-center gap-2 border border-electric-cyan/80 bg-midnight-navy/80 px-3.5 py-1.5 font-pixel text-[0.54rem] sm:text-[0.68rem] uppercase tracking-[0.14em] text-sky-glow shadow-[0_0_16px_rgb(var(--sv-electric-cyan)/0.25)] backdrop-blur-[2px]"
         >
           <span>LEVEL UP YOUR VOCABULARY</span>
         </motion.p>
@@ -72,7 +72,7 @@ export const LandingScreen: React.FC = () => {
           transition={{ duration: 0.35, delay: 0.08 }}
           className="animate-title-glow font-pixel uppercase leading-tight text-pure-white"
           style={{
-            fontSize: 'clamp(1.75rem, 5.2vw, 3.65rem)',
+            fontSize: 'clamp(1.55rem, 5.2vw, 3.65rem)',
             letterSpacing: '0.06em',
           }}
         >
@@ -83,35 +83,35 @@ export const LandingScreen: React.FC = () => {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.16 }}
-          className="mt-5 max-w-xl font-pixel text-[0.68rem] sm:text-xs md:text-sm uppercase leading-loose tracking-[0.12em] text-sky-glow drop-shadow-[0_2px_0_#040712]"
+          className="mt-4 sm:mt-5 max-w-sm sm:max-w-xl font-pixel text-[0.62rem] sm:text-xs md:text-sm uppercase leading-loose tracking-[0.1em] text-sky-glow drop-shadow-[0_2px_0_rgb(var(--sv-space-black))]"
         >
           BUILD STORIES. MASTER WORDS. RULE THE PARTY.
         </motion.p>
 
-        {/* Side-by-side Mode Selection Buttons (stacked on narrow mobile) */}
+        {/* Side-by-side Mode Selection Buttons (stacked full-width cards on mobile) */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.24 }}
-          className="mt-8 flex w-full max-w-xl flex-col items-stretch justify-center gap-4 sm:flex-row sm:items-center"
+          className="mt-7 sm:mt-8 flex w-full max-w-sm flex-col items-stretch justify-center gap-3.5 sm:max-w-xl sm:flex-row sm:items-center sm:gap-4"
         >
           <PixelButton
             variant="secondary"
             onClick={() => openEntryModal('1v1-cpu')}
-            className="w-full sm:w-auto sm:min-w-[215px] py-3.5"
+            className="min-h-[48px] w-full sm:w-auto sm:min-w-[215px] py-3.5"
           >
             <PixelCpuIcon className="h-4 w-4 text-sky-glow" />
-            <span>1V1 VS CPU</span>
+            <span>PLAYER VS CPU</span>
           </PixelButton>
 
           <PixelButton
             variant="primary"
             onClick={() => openEntryModal('group-party')}
-            className="animate-cta-pulse w-full sm:w-auto sm:min-w-[265px] py-3.5"
+            className="animate-cta-pulse min-h-[48px] w-full sm:w-auto sm:min-w-[265px] py-3.5"
           >
-            <PixelGroupIcon className="h-4 w-4 text-space-black" />
+            <PixelGroupIcon className="h-4 w-4 text-current" />
             <span>GROUP PARTY</span>
-            <span className="bg-space-black px-2 py-0.5 font-pixel text-[0.55rem] text-sky-glow">
+            <span className="bg-space-black/90 px-2 py-0.5 font-pixel text-[0.55rem] text-sky-glow">
               MAX 25
             </span>
           </PixelButton>

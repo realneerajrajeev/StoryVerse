@@ -41,10 +41,10 @@ describe('Epic 2: Player Profile & Party Entry (US-2.1 to US-2.3)', () => {
       const user = userEvent.setup();
       render(<App />);
 
-      await user.click(screen.getByRole('button', { name: /1v1 vs cpu/i }));
+      await user.click(screen.getByRole('button', { name: /player vs cpu/i }));
       const dialog = screen.getByRole('dialog');
 
-      const submitBtn = within(dialog).getByRole('button', { name: /start 1v1/i });
+      const submitBtn = within(dialog).getByRole('button', { name: /start match/i });
       expect(submitBtn).toBeDisabled();
 
       const nameInput = within(dialog).getByLabelText(/player name/i) as HTMLInputElement;
@@ -85,7 +85,7 @@ describe('Epic 2: Player Profile & Party Entry (US-2.1 to US-2.3)', () => {
       const user = userEvent.setup();
       render(<App />);
 
-      await user.click(screen.getByRole('button', { name: /1v1 vs cpu/i }));
+      await user.click(screen.getByRole('button', { name: /player vs cpu/i }));
       const dialog = screen.getByRole('dialog');
       const fileInput = within(dialog).getByLabelText(/upload photo file/i) as HTMLInputElement;
 
@@ -250,6 +250,40 @@ describe('Epic 2: Player Profile & Party Entry (US-2.1 to US-2.3)', () => {
       await user.type(codeInput, '333444');
       await user.click(submitBtn);
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(/full \(25 \/ 25/i);
+    });
+
+    it('rejects joining a party with a duplicate player name (case-insensitive)', async () => {
+      const existingLobby: PartyLobby = {
+        code: '555666',
+        hostId: 'host-dup',
+        players: [
+          {
+            id: 'host-dup',
+            name: 'Alex',
+            avatarType: 'preset',
+            avatarValue: 'astronaut',
+            isHost: true,
+            isReady: false,
+            points: 0,
+          },
+        ],
+        status: 'waiting',
+        settings: { ...DEFAULT_PARTY_SETTINGS },
+        createdAt: Date.now(),
+      };
+      __seedLocalRoomForTest(existingLobby);
+
+      const user = userEvent.setup();
+      render(<App />);
+
+      await user.click(screen.getByRole('button', { name: /group party/i }));
+      const dialog = screen.getByRole('dialog');
+      await user.click(within(dialog).getByRole('tab', { name: /join party/i }));
+      await user.type(within(dialog).getByLabelText(/player name/i), 'alex');
+      await user.type(within(dialog).getByLabelText(/6-digit party code/i), '555666');
+      await user.click(within(dialog).getByRole('button', { name: /enter lobby/i }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(/already in this party/i);
     });
   });
 

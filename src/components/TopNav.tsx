@@ -2,6 +2,7 @@ import React from 'react';
 import type { GameTab } from '../types/game';
 import { PixelButton } from './PixelButton';
 import { PixelPadlockIcon, PixelStarIcon } from './PixelIcons';
+import { ThemeToggle } from './ThemeToggle';
 
 export interface TopNavProps {
   onLockedTabClick: (message: string) => void;
@@ -42,12 +43,13 @@ export const TopNav: React.FC<TopNavProps> = ({ onLockedTabClick, onPlayNow }) =
           </span>
         </a>
 
-        {/* Right: PLAY NOW CTA */}
-        <div className="order-2 md:order-3">
+        {/* Right: Theme Toggle + PLAY NOW CTA */}
+        <div className="order-2 flex items-center gap-2 md:order-3">
+          <ThemeToggle />
           <PixelButton
             variant="primary"
             onClick={onPlayNow}
-            className="px-4 py-2 text-[0.65rem] sm:px-5 sm:py-2.5 sm:text-[0.72rem]"
+            className="min-h-[38px] px-3 py-2 text-[0.6rem] sm:px-5 sm:py-2.5 sm:text-[0.72rem]"
           >
             PLAY NOW
           </PixelButton>
