@@ -73,6 +73,8 @@ export interface LobbyStore {
   updateSettings: (hostId: string, partial: Partial<PartySettings>) => Promise<void>;
   toggleReady: (playerId: string) => Promise<void>;
   startGame: (hostId: string) => Promise<StartGameResult>;
+  castVote: (playerId: string, starterId: string) => Promise<void>;
+  resolveVote: (hostId: string) => Promise<void>;
   leaveLobby: (playerId: string) => Promise<void>;
   clearError: () => void;
 }
@@ -150,6 +152,24 @@ export const useLobbyStore = create<LobbyStore>((set, get) => ({
       set({ lobby: result.lobby, error: null });
     }
     return result;
+  },
+
+  castVote: async (playerId, starterId) => {
+    const current = get().lobby;
+    if (!current || !current.voteState || current.voteState.isResolved) return;
+    const updated = await roomService.castVote(current.code, playerId, starterId);
+    if (updated) {
+      set({ lobby: updated });
+    }
+  },
+
+  resolveVote: async (hostId) => {
+    const current = get().lobby;
+    if (!current || !current.voteState || current.voteState.isResolved) return;
+    const updated = await roomService.resolveVote(current.code, hostId);
+    if (updated) {
+      set({ lobby: updated });
+    }
   },
 
   leaveLobby: async (playerId) => {

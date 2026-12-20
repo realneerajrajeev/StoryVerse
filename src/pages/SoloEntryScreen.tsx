@@ -3,12 +3,19 @@ import { AvatarDisplay } from '../components/AvatarDisplay';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { useGameStore } from '../store/useGameStore';
 import { useNavigationStore } from '../store/useNavigationStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 
 export const SoloEntryScreen: React.FC = () => {
   const { name, avatarType, presetAvatarId, uploadedAvatarDataUrl } = usePlayerStore();
   const setActiveScreen = useNavigationStore((state) => state.setActiveScreen);
+  const startSoloVote = useGameStore((state) => state.startSoloVote);
+
+  const handleStartVote = () => {
+    startSoloVote();
+    setActiveScreen('voting');
+  };
 
   const avatarValue =
     avatarType === 'uploaded' && uploadedAvatarDataUrl
@@ -74,10 +81,11 @@ export const SoloEntryScreen: React.FC = () => {
             </div>
           </div>
 
-          <p className="mt-6 font-silk text-sm text-muted-star">
-            Your player profile is set. Opening sentence voting and local CPU gameplay connect here
-            in Epics 4 &amp; 6.
-          </p>
+          <div className="mt-6">
+            <PixelButton variant="primary" onClick={handleStartVote} className="w-full sm:w-auto px-6 py-3.5">
+              START OPENING VOTE
+            </PixelButton>
+          </div>
         </div>
       </main>
     </div>

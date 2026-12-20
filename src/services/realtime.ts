@@ -1,15 +1,30 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import { dealStarterOptions, resolveVoteWinner } from '../engine/starterEngine';
 import type {
   JoinPartyResult,
   PartyLobby,
   PartySettings,
   Player,
   StartGameResult,
+  VoteState,
 } from '../types/game';
 import { sanitizePartyCode } from '../store/useNavigationStore';
 
 export const MAX_LOBBY_PLAYERS = 25;
 export const MIN_GROUP_PLAYERS = 2;
+export const VOTE_DURATION_SECONDS = 5;
+
+function createInitialVoteState(): VoteState {
+  return {
+    options: dealStarterOptions(4),
+    votesByPlayer: {},
+    startedAt: Date.now(),
+    durationSeconds: VOTE_DURATION_SECONDS,
+    winningStarterId: null,
+    wasTie: false,
+    isResolved: false,
+  };
+}
 
 export interface RoomService {
   readonly mode: 'supabase' | 'local';
@@ -22,6 +37,8 @@ export interface RoomService {
   ) => Promise<PartyLobby | null>;
   toggleReady: (code: string, playerId: string) => Promise<PartyLobby | null>;
   startGame: (code: string, hostId: string) => Promise<StartGameResult>;
+  castVote: (code: string, playerId: string, starterId: string) => Promise<PartyLobby | null>;
+  resolveVote: (code: string, hostId: string) => Promise<PartyLobby | null>;
   leaveRoom: (code: string, playerId: string) => Promise<void>;
   subscribe: (code: string, onUpdate: (lobby: PartyLobby) => void) => () => void;
 }
@@ -223,11 +240,62 @@ export function createLocalRoomService(): RoomService {
       const updatedLobby: PartyLobby = {
         ...existing,
         status: 'in-progress',
+        voteState: createInitialVoteState(),
+        openingSentence: undefined,
       };
       rooms[code] = updatedLobby;
       writeLocalRooms(rooms);
       notifyLocalSubscribers(updatedLobby);
       return { ok: true, lobby: updatedLobby };
+    },
+
+    async castVote(code, playerId, starterId) {
+      const rooms = readLocalRooms();
+      const existing = rooms[code];
+      if (!existing || !existing.voteState || existing.voteState.isResolved) return null;
+      const validOption = existing.voteState.options.some((o) => o.id === starterId);
+      if (!validOption) return null;
+
+      const updatedLobby: PartyLobby = {
+        ...existing,
+        voteState: {
+          ...existing.voteState,
+          votesByPlayer: {
+            ...existing.voteState.votesByPlayer,
+            [playerId]: starterId,
+          },
+        },
+      };
+      rooms[code] = updatedLobby;
+      writeLocalRooms(rooms);
+      notifyLocalSubscribers(updatedLobby);
+      return updatedLobby;
+    },
+
+    async resolveVote(code, hostId) {
+      const rooms = readLocalRooms();
+      const existing = rooms[code];
+      if (!existing || !existing.voteState || existing.hostId !== hostId) return null;
+      if (existing.voteState.isResolved) return existing;
+
+      const { winner, wasTie } = resolveVoteWinner(
+        existing.voteState.options,
+        existing.voteState.votesByPlayer,
+      );
+      const updatedLobby: PartyLobby = {
+        ...existing,
+        voteState: {
+          ...existing.voteState,
+          winningStarterId: winner.id,
+          wasTie,
+          isResolved: true,
+        },
+        openingSentence: winner,
+      };
+      rooms[code] = updatedLobby;
+      writeLocalRooms(rooms);
+      notifyLocalSubscribers(updatedLobby);
+      return updatedLobby;
     },
 
     async leaveRoom(code, playerId) {
@@ -383,6 +451,27 @@ export function createSupabaseRoomService(
           notifySubscribers(updated);
           broadcastRoomState(code, updated);
         })
+        .on('broadcast', { event: 'room_cast_vote' }, ({ payload }) => {
+          const req = payload as { playerId?: string; starterId?: string } | undefined;
+          if (!req?.playerId || !req.starterId) return;
+          const current = hostedRooms.get(code);
+          if (!current || !current.voteState || current.voteState.isResolved) return;
+          const validOption = current.voteState.options.some((o) => o.id === req.starterId);
+          if (!validOption) return;
+          const updated: PartyLobby = {
+            ...current,
+            voteState: {
+              ...current.voteState,
+              votesByPlayer: {
+                ...current.voteState.votesByPlayer,
+                [req.playerId]: req.starterId,
+              },
+            },
+          };
+          hostedRooms.set(code, updated);
+          notifySubscribers(updated);
+          broadcastRoomState(code, updated);
+        })
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
             broadcastRoomState(code, lobby);
@@ -517,11 +606,68 @@ export function createSupabaseRoomService(
       const updated: PartyLobby = {
         ...existing,
         status: 'in-progress',
+        voteState: createInitialVoteState(),
+        openingSentence: undefined,
       };
       hostedRooms.set(code, updated);
       notifySubscribers(updated);
       broadcastRoomState(code, updated);
       return { ok: true, lobby: updated };
+    },
+
+    async castVote(code, playerId, starterId) {
+      const existing = hostedRooms.get(code);
+      if (existing && existing.voteState && !existing.voteState.isResolved) {
+        const validOption = existing.voteState.options.some((o) => o.id === starterId);
+        if (!validOption) return null;
+        const updated: PartyLobby = {
+          ...existing,
+          voteState: {
+            ...existing.voteState,
+            votesByPlayer: {
+              ...existing.voteState.votesByPlayer,
+              [playerId]: starterId,
+            },
+          },
+        };
+        hostedRooms.set(code, updated);
+        notifySubscribers(updated);
+        broadcastRoomState(code, updated);
+        return updated;
+      }
+
+      const channel = activeChannels.get(code) ?? client.channel(`storyverse:room:${code}`);
+      void channel.send({
+        type: 'broadcast',
+        event: 'room_cast_vote',
+        payload: { playerId, starterId },
+      });
+      return null;
+    },
+
+    async resolveVote(code, hostId) {
+      const existing = hostedRooms.get(code);
+      if (!existing || !existing.voteState || existing.hostId !== hostId) return null;
+      if (existing.voteState.isResolved) return existing;
+
+      const { winner, wasTie } = resolveVoteWinner(
+        existing.voteState.options,
+        existing.voteState.votesByPlayer,
+      );
+      const updated: PartyLobby = {
+        ...existing,
+        voteState: {
+          ...existing.voteState,
+          winningStarterId: winner.id,
+          wasTie,
+          isResolved: true,
+        },
+        openingSentence: winner,
+      };
+      hostedRooms.set(code, updated);
+      notifySubscribers(updated);
+      broadcastRoomState(code, updated);
+      return updated;
     },
 
     async leaveRoom(code, playerId) {

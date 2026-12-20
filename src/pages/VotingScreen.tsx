@@ -1,18 +1,123 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
+import { tallyVotes } from '../engine/starterEngine';
+import { useGameStore } from '../store/useGameStore';
 import { useLobbyStore } from '../store/useLobbyStore';
 import { useNavigationStore } from '../store/useNavigationStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 
+const REVEAL_PAUSE_MS = 1200;
+
+function formatCountdown(seconds: number): string {
+  const clamped = Math.max(0, Math.floor(seconds));
+  return `00:${clamped.toString().padStart(2, '0')}`;
+}
+
 export const VotingScreen: React.FC = () => {
-  const { lobby, leaveLobby } = useLobbyStore();
+  const { lobby, castVote, resolveVote, leaveLobby } = useLobbyStore();
+  const {
+    mode: gameMode,
+    soloVoteState,
+    castSoloVote,
+    resolveSoloVote,
+    setGroupOpeningSentence,
+    resetGame,
+  } = useGameStore();
   const currentPlayerId = usePlayerStore((state) => state.id);
   const setActiveScreen = useNavigationStore((state) => state.setActiveScreen);
 
+  const isSolo = !lobby && gameMode === '1v1-cpu';
+  const voteState = isSolo ? soloVoteState : lobby?.voteState ?? null;
+  const isHost = isSolo || lobby?.hostId === currentPlayerId;
+
+  const durationSeconds = voteState?.durationSeconds ?? 5;
+  const [secondsLeft, setSecondsLeft] = useState<number>(durationSeconds);
+  const resolvedOnceRef = useRef(false);
+
+  // Full 5-second countdown (never ends early)
+  useEffect(() => {
+    if (!voteState || voteState.isResolved) return;
+    resolvedOnceRef.current = false;
+    setSecondsLeft(voteState.durationSeconds);
+
+    const intervalId = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(intervalId);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(intervalId);
+  }, [voteState?.startedAt, voteState?.durationSeconds, voteState?.isResolved]);
+
+  // Host (or solo player) resolves winner at 00:00
+  useEffect(() => {
+    if (!voteState || voteState.isResolved) return;
+    if (secondsLeft > 0) return;
+    if (!isHost || resolvedOnceRef.current) return;
+
+    resolvedOnceRef.current = true;
+    if (isSolo) {
+      resolveSoloVote();
+    } else {
+      void resolveVote(currentPlayerId);
+    }
+  }, [secondsLeft, voteState, isHost, isSolo, resolveSoloVote, resolveVote, currentPlayerId]);
+
+  // Brief ~1.2s winner reveal highlight before auto-advancing all players to Gameplay
+  useEffect(() => {
+    if (!voteState?.isResolved || !voteState.winningStarterId) return;
+
+    const winner = voteState.options.find((o) => o.id === voteState.winningStarterId);
+    if (!isSolo && winner) {
+      setGroupOpeningSentence(winner);
+    }
+
+    const revealTimer = setTimeout(() => {
+      setActiveScreen('gameplay');
+    }, REVEAL_PAUSE_MS);
+
+    return () => clearTimeout(revealTimer);
+  }, [
+    voteState?.isResolved,
+    voteState?.winningStarterId,
+    voteState?.options,
+    isSolo,
+    setGroupOpeningSentence,
+    setActiveScreen,
+  ]);
+
+  const counts = useMemo(() => {
+    if (!voteState) return {};
+    return tallyVotes(voteState.options, voteState.votesByPlayer);
+  }, [voteState]);
+
+  const mySelectedId = voteState?.votesByPlayer[currentPlayerId] ?? null;
+  const isLocked = Boolean(voteState?.isResolved) || secondsLeft <= 0;
+  const progressPercent = Math.max(
+    0,
+    Math.min(100, Math.round((secondsLeft / Math.max(1, durationSeconds)) * 100)),
+  );
+
+  const handleVote = (starterId: string) => {
+    if (isLocked) return;
+    if (isSolo) {
+      castSoloVote(currentPlayerId, starterId);
+    } else {
+      void castVote(currentPlayerId, starterId);
+    }
+  };
+
   const handleBack = async () => {
-    await leaveLobby(currentPlayerId);
+    if (lobby) {
+      await leaveLobby(currentPlayerId);
+    }
+    resetGame();
     setActiveScreen('landing');
   };
 
@@ -21,7 +126,7 @@ export const VotingScreen: React.FC = () => {
       <StarfieldBg />
 
       <header className="relative z-20 w-full border-b-2 border-slate-pillar/80 bg-space-black/85">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <PixelButton
             variant="ghost"
             onClick={handleBack}
@@ -29,54 +134,118 @@ export const VotingScreen: React.FC = () => {
           >
             &lt; BACK TO LANDING
           </PixelButton>
-          {lobby && (
-            <span className="font-silk text-sm text-electric-cyan">
-              PARTY {lobby.code.slice(0, 3)}-{lobby.code.slice(3)} &bull; {lobby.players.length}{' '}
-              PLAYERS
-            </span>
-          )}
+          <span className="font-silk text-xs sm:text-sm text-electric-cyan">
+            {isSolo
+              ? '1V1 VS CPU • OPENING VOTE'
+              : lobby
+                ? `PARTY ${lobby.code.slice(0, 3)}-${lobby.code.slice(3)} • ${lobby.players.length} PLAYERS`
+                : 'OPENING VOTE'}
+          </span>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-        <div className="pixel-frame-cyan w-full bg-midnight-navy/90 p-6 sm:p-8">
-          <p className="mb-3 inline-flex items-center gap-2 font-pixel text-[0.65rem] uppercase tracking-wider text-electric-cyan">
+      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6">
+        {/* Top-Center Glowing Countdown + Depleting Pixel Bar */}
+        <div className="mb-8 flex w-full max-w-lg flex-col items-center text-center">
+          <p className="mb-2 inline-flex items-center gap-2 font-pixel text-[0.6rem] sm:text-[0.7rem] uppercase tracking-wider text-electric-cyan">
             <PixelStarIcon className="h-3.5 w-3.5" />
             <span>OPENING SENTENCE VOTING</span>
             <PixelStarIcon className="h-3.5 w-3.5" />
           </p>
 
           <div
-            data-testid="voting-timer-preview"
-            className="font-silk text-3xl sm:text-4xl font-bold tracking-[0.15em] text-sky-glow"
+            data-testid="voting-countdown"
+            className={`font-silk text-4xl sm:text-5xl font-bold tracking-[0.15em] ${
+              secondsLeft <= 2 && !voteState?.isResolved
+                ? 'text-warning-amber'
+                : 'text-electric-cyan drop-shadow-[0_0_16px_rgba(56,189,248,0.55)]'
+            }`}
           >
-            00:05
+            {formatCountdown(secondsLeft)}
           </div>
 
-          <h1 className="mt-3 font-pixel text-base sm:text-xl uppercase text-pure-white">
-            ALL PLAYERS READY — MATCH STARTED!
+          {/* Depleting Pixel Progress Bar */}
+          <div
+            role="progressbar"
+            aria-label="Voting countdown progress"
+            aria-valuemin={0}
+            aria-valuemax={durationSeconds}
+            aria-valuenow={secondsLeft}
+            className="mt-3 h-4 w-full border-2 border-slate-pillar bg-space-black/90 p-0.5"
+          >
+            <div
+              className={`h-full transition-[width] duration-200 ${
+                secondsLeft <= 2 ? 'bg-warning-amber' : 'bg-electric-cyan'
+              }`}
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <h1 className="mt-4 font-pixel text-xs sm:text-sm uppercase tracking-wider text-pure-white">
+            {voteState?.isResolved
+              ? voteState.wasTie
+                ? 'TIE-BREAKER WINNER SELECTED!'
+                : 'WINNING OPENER SELECTED!'
+              : 'PICK THE OPENING SENTENCE!'}
           </h1>
-
-          {lobby && (
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3 font-silk text-xs sm:text-sm text-muted-star">
-              <span className="border border-slate-pillar bg-space-black/80 px-3 py-1">
-                TIMER: <strong className="text-pure-white">{lobby.settings.turnTimer}s</strong>
-              </span>
-              <span className="border border-slate-pillar bg-space-black/80 px-3 py-1">
-                RANDOM WORDS:{' '}
-                <strong className="text-pure-white">
-                  {lobby.settings.randomWordEnabled
-                    ? `ON (${lobby.settings.wordSpawnChance}%)`
-                    : 'OFF'}
-                </strong>
-              </span>
-            </div>
-          )}
-
-          <p className="mt-5 font-silk text-sm text-muted-star">
-            The 4-starter 5-second voting grid connects directly here in Epic 4.
-          </p>
         </div>
+
+        {/* 2x2 Grid of Chunky Cosmic-Navy Starter Cards */}
+        {voteState && (
+          <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
+            {voteState.options.map((option) => {
+              const voteCount = counts[option.id] ?? 0;
+              const isSelected = mySelectedId === option.id;
+              const isWinner =
+                voteState.isResolved && voteState.winningStarterId === option.id;
+
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  disabled={isLocked}
+                  aria-pressed={isSelected}
+                  onClick={() => handleVote(option.id)}
+                  className={`flex flex-col justify-between gap-4 border-2 p-5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow disabled:cursor-default ${
+                    isWinner
+                      ? 'border-success-mint bg-midnight-navy shadow-[0_0_24px_rgba(74,222,128,0.45)]'
+                      : isSelected
+                        ? 'border-sky-glow bg-midnight-navy shadow-[0_0_20px_rgba(124,200,255,0.4)]'
+                        : 'border-slate-pillar bg-midnight-navy/90 hover:border-electric-cyan/80'
+                  } ${voteState.isResolved && !isWinner ? 'opacity-45' : ''}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="border border-slate-pillar bg-space-black/80 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-muted-star">
+                      {option.genre}
+                    </span>
+
+                    <div className="flex items-center gap-2">
+                      {isWinner && (
+                        <span className="border border-success-mint bg-success-mint/20 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-success-mint">
+                          {voteState.wasTie ? 'TIE-BREAKER WINNER!' : 'WINNING OPENER!'}
+                        </span>
+                      )}
+                      <span
+                        data-testid={`vote-count-${option.id}`}
+                        className={`border px-2 py-0.5 font-pixel text-[0.55rem] uppercase ${
+                          voteCount > 0
+                            ? 'border-electric-cyan bg-electric-cyan/15 text-electric-cyan'
+                            : 'border-slate-pillar bg-space-black/80 text-muted-star'
+                        }`}
+                      >
+                        {voteCount} {voteCount === 1 ? 'VOTE' : 'VOTES'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="font-silk text-base sm:text-lg leading-relaxed text-pure-white">
+                    &ldquo;{option.text}&rdquo;
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </main>
     </div>
   );

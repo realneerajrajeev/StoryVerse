@@ -10,7 +10,7 @@ export interface GameTab {
 
 export type GameMode = '1v1-cpu' | 'group-party' | 'join-party';
 
-export type AppScreen = 'landing' | 'lobby' | 'solo-1v1' | 'voting';
+export type AppScreen = 'landing' | 'lobby' | 'solo-1v1' | 'voting' | 'gameplay';
 
 export interface EntryModalState {
   isOpen: boolean;
@@ -48,6 +48,22 @@ export interface PartySettings {
 
 export type LobbyStatus = 'waiting' | 'in-progress' | 'finished';
 
+export interface StarterSentence {
+  id: string;
+  text: string;
+  genre: string;
+}
+
+export interface VoteState {
+  options: StarterSentence[];
+  votesByPlayer: Record<string, string>;
+  startedAt: number;
+  durationSeconds: number;
+  winningStarterId: string | null;
+  wasTie: boolean;
+  isResolved: boolean;
+}
+
 export interface PartyLobby {
   code: string;
   hostId: string;
@@ -55,6 +71,8 @@ export interface PartyLobby {
   status: LobbyStatus;
   settings: PartySettings;
   createdAt: number;
+  voteState?: VoteState;
+  openingSentence?: StarterSentence;
 }
 
 export type JoinPartyErrorCode =

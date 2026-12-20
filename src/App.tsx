@@ -1,4 +1,5 @@
 import React from 'react';
+import { GameplayScreen } from './pages/GameplayScreen';
 import { LandingScreen } from './pages/LandingScreen';
 import { LobbyScreen } from './pages/LobbyScreen';
 import { SoloEntryScreen } from './pages/SoloEntryScreen';
@@ -8,6 +9,9 @@ import { useNavigationStore } from './store/useNavigationStore';
 export const App: React.FC = () => {
   const activeScreen = useNavigationStore((state) => state.activeScreen);
 
+  if (activeScreen === 'gameplay') {
+    return <GameplayScreen />;
+  }
   if (activeScreen === 'voting') {
     return <VotingScreen />;
   }
