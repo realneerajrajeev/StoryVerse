@@ -136,3 +136,27 @@ export interface StartGateStatus {
 export type StartGameResult =
   | { ok: true; lobby: PartyLobby }
   | { ok: false; reason: string };
+
+export interface CriticMetrics {
+  vocabularyRichness: number;
+  randomWordUsagePct: number;
+  sentencePacing: number;
+  expressiveness: number;
+}
+
+export interface BestLineAward {
+  commit: StoryCommit;
+  sentenceScore: number;
+}
+
+export interface CriticReport {
+  criticsScore: number;
+  starRating: number;
+  criticQuote: string;
+  bestLine: BestLineAward | null;
+  winner: Player | null;
+  wasTieBreaker: boolean;
+  tieBreakerReason: string | null;
+  rankedPlayers: Player[];
+  metrics: CriticMetrics;
+}

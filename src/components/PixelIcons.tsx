@@ -51,3 +51,22 @@ export const PixelArrowIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' 
     <rect x="6" y="7" width="2" height="2" fill="currentColor" />
   </svg>
 );
+
+export const PixelCopyIcon: React.FC<IconProps> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg
+    viewBox="0 0 12 12"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+    className={`pixelated shrink-0 ${className}`}
+  >
+    <rect x="4" y="1" width="7" height="1" fill="currentColor" />
+    <rect x="4" y="2" width="1" height="2" fill="currentColor" />
+    <rect x="10" y="2" width="1" height="6" fill="currentColor" />
+    <rect x="8" y="8" width="3" height="1" fill="currentColor" />
+    <rect x="1" y="4" width="7" height="1" fill="currentColor" />
+    <rect x="1" y="5" width="1" height="6" fill="currentColor" />
+    <rect x="7" y="5" width="1" height="6" fill="currentColor" />
+    <rect x="1" y="10" width="7" height="1" fill="currentColor" />
+  </svg>
+);

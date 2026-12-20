@@ -126,12 +126,34 @@
   animation: portal-pulse 3.6s steps(6) infinite;
 }
 
+@keyframes pixel-star-fall {
+  0% {
+    transform: translateY(-12vh);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(105vh);
+    opacity: 0;
+  }
+}
+
+.animate-pixel-star-fall {
+  animation: pixel-star-fall var(--fall-duration, 6s) steps(24) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pixel-twinkle,
   .animate-pixel-twinkle-slow,
-  .animate-portal-pulse {
+  .animate-portal-pulse,
+  .animate-pixel-star-fall {
     animation: none !important;
-    opacity: 0.75;
+    opacity: 0.55;
     transform: none;
   }
 }

@@ -219,7 +219,7 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
         fireEvent.click(screen.getByRole('button', { name: /end & score story/i }));
       });
       expect(await screen.findByText('FINAL STANDINGS')).toBeInTheDocument();
-      expect(screen.getByText('HostAlice')).toBeInTheDocument();
+      expect(screen.getAllByText('HostAlice').length).toBeGreaterThanOrEqual(1);
     });
 
     it('records 0 PTS timeout commit when turn timer reaches 00:00 with empty input', async () => {
