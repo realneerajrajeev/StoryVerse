@@ -186,6 +186,17 @@ export const GameplayScreen: React.FC = () => {
     persistUpdate(nextGameplay, players);
   };
 
+  const handleStartTurn = () => {
+    if (!gameplay || !isHost || gameplay.phase !== 'word-decision' || gameplay.rolledWord) return;
+    const nextGameplay: GameplayState = {
+      ...gameplay,
+      phase: 'active-turn',
+      wordDecision: 'none',
+      turnStartedAt: Date.now(),
+    };
+    persistUpdate(nextGameplay, players);
+  };
+
   const handleSubmitSentence = (sentence: string, timedOut = false) => {
     if (!gameplay || !isHost || gameplay.phase !== 'active-turn' || !activePlayer) return;
 
@@ -368,6 +379,7 @@ export const GameplayScreen: React.FC = () => {
           gameplay={gameplay}
           activePlayer={activePlayer}
           turnTimerSeconds={settings.turnTimer}
+          onStartTurn={handleStartTurn}
           onAcceptWord={() => handleWordDecision('accepted')}
           onSkipWord={() => handleWordDecision('skipped')}
           onSubmitSentence={handleSubmitSentence}

@@ -152,6 +152,12 @@ describe('Epic 6: 1v1 vs CPU Mode (end-to-end integration)', () => {
     expect(screen.getByTestId('score-pill-human-1')).toHaveTextContent('Nova');
     expect(screen.getByTestId(`score-pill-${CPU_PLAYER_ID}`)).toHaveTextContent('StoryBot CPU');
 
+    // Timer stays paused until Host presses START TURN when no random word is given
+    expect(screen.getByTestId('timer-paused-badge')).toHaveTextContent('TIMER PAUSED (00:30)');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^START TURN$/i }));
+    });
+
     // Submit human Turn 1
     const input = screen.getByLabelText('Story sentence input');
     fireEvent.change(input, {
@@ -187,6 +193,9 @@ describe('Epic 6: 1v1 vs CPU Mode (end-to-end integration)', () => {
     expect(screen.getByTestId('score-pill-human-1')).toHaveTextContent('3 PTS');
 
     // Complete Round 2 human + CPU turns, then END & SCORE STORY
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^START TURN$/i }));
+    });
     fireEvent.change(screen.getByLabelText('Story sentence input'), {
       target: { value: 'The wizard opened a crystal portal right inside the cockpit.' },
     });
@@ -219,6 +228,9 @@ describe('Epic 6: 1v1 vs CPU Mode (end-to-end integration)', () => {
 
     const { unmount } = render(<GameplayScreen />);
 
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^START TURN$/i }));
+    });
     fireEvent.change(screen.getByLabelText('Story sentence input'), {
       target: { value: 'A sudden mystery shadow crossed the library floor.' },
     });

@@ -9,6 +9,7 @@ interface SpeechRecognitionResultLike {
 
 interface SpeechRecognitionEventLike {
   results: ArrayLike<SpeechRecognitionResultLike>;
+  resultIndex?: number;
 }
 
 interface SpeechRecognitionInstanceLike {
@@ -20,6 +21,7 @@ interface SpeechRecognitionInstanceLike {
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
 }
 
 type SpeechRecognitionConstructorLike = new () => SpeechRecognitionInstanceLike;
@@ -46,7 +48,15 @@ export interface SpeechSessionCallbacks {
 export interface SpeechSession {
   start: () => void;
   stop: () => void;
+  abort: () => void;
 }
+
+const FATAL_SPEECH_ERRORS = new Set([
+  'not-allowed',
+  'service-not-allowed',
+  'audio-capture',
+  'network',
+]);
 
 export function createSpeechSession(callbacks: SpeechSessionCallbacks): SpeechSession | null {
   const Ctor = getSpeechRecognitionCtor();
@@ -57,44 +67,91 @@ export function createSpeechSession(callbacks: SpeechSessionCallbacks): SpeechSe
   recognition.interimResults = true;
   recognition.lang = 'en-US';
 
+  let active = false;
+  let manuallyStopped = false;
+  let fatalError = false;
+  let committedPrefix = '';
+  let latestSessionText = '';
+
   recognition.onresult = (event) => {
     const parts: string[] = [];
     for (let i = 0; i < event.results.length; i += 1) {
-      const result = event.results[i];
-      if (result?.[0]?.transcript) {
-        parts.push(result[0].transcript);
+      const text = event.results[i]?.[0]?.transcript?.trim();
+      if (text) {
+        parts.push(text);
       }
     }
-    callbacks.onTranscript(parts.join(' ').trim());
+    latestSessionText = parts.join(' ').trim();
+    const combined = [committedPrefix, latestSessionText].filter(Boolean).join(' ').trim();
+    if (combined) {
+      callbacks.onTranscript(combined);
+    }
   };
 
   recognition.onerror = (event) => {
-    callbacks.onError?.(event.error ?? 'speech-error');
+    const code = event.error ?? 'speech-error';
+    if (FATAL_SPEECH_ERRORS.has(code)) {
+      fatalError = true;
+      active = false;
+    }
+    callbacks.onError?.(code);
   };
 
   recognition.onend = () => {
+    // Some browsers end continuous recognition after a brief pause.
+    // If the host hasn't clicked END VOICE and no fatal error occurred, keep listening seamlessly.
+    if (active && !manuallyStopped && !fatalError) {
+      if (latestSessionText) {
+        committedPrefix = [committedPrefix, latestSessionText].filter(Boolean).join(' ').trim();
+        latestSessionText = '';
+      }
+      try {
+        recognition.start();
+        return;
+      } catch {
+        // Fall through to end state if restart is disallowed
+      }
+    }
+    active = false;
     callbacks.onEnd?.();
   };
-
-  let active = false;
 
   return {
     start() {
       if (active) return;
       active = true;
+      manuallyStopped = false;
+      fatalError = false;
+      committedPrefix = '';
+      latestSessionText = '';
       try {
         recognition.start();
       } catch {
         active = false;
+        callbacks.onError?.('start-failed');
       }
     },
     stop() {
       if (!active) return;
+      manuallyStopped = true;
       active = false;
       try {
         recognition.stop();
       } catch {
         // Ignore stop errors if recognition already ended
+      }
+    },
+    abort() {
+      manuallyStopped = true;
+      active = false;
+      try {
+        if (typeof recognition.abort === 'function') {
+          recognition.abort();
+        } else {
+          recognition.stop();
+        }
+      } catch {
+        // Ignore abort errors
       }
     },
   };

@@ -1,122 +1,122 @@
 [
   {
     "id": "starter-01",
-    "genre": "Cosmic",
-    "text": "The ancient stone portal hummed to life just as the last star in the sector blinked out."
+    "genre": "Office Mystery",
+    "text": "The office printer hummed to life at 9:00 AM and spat out a confidential memo dated five years in the future."
   },
   {
     "id": "starter-02",
-    "genre": "Mystery",
-    "text": "Every clock in the midnight library struck thirteen, and a locked diary slid off the shelf on its own."
+    "genre": "Office Comedy",
+    "text": "Someone labeled every single item in the breakroom fridge with 'Property of the CEO', including my half-eaten sandwich."
   },
   {
     "id": "starter-03",
-    "genre": "Sci-Fi",
-    "text": "Our orbital bakery received an urgent distress signal from a planet made entirely of crystal."
+    "genre": "Office Drama",
+    "text": "Five minutes before the biggest client pitch of the year, the conference room projector started playing our intern's karaoke video."
   },
   {
     "id": "starter-04",
-    "genre": "Comedy",
-    "text": "Nobody expected the town's quietest pigeon to win the mayor's election by a landslide."
+    "genre": "Office Mystery",
+    "text": "A locked brass filing cabinet appeared in the middle of the open floor plan overnight, and nobody from Facilities admitted moving it."
   },
   {
     "id": "starter-05",
-    "genre": "Fantasy",
-    "text": "When the apprentice sneezed during the levitation exam, the entire castle floated three feet off the ground."
+    "genre": "Office Comedy",
+    "text": "Our brand-new smart espresso machine refused to brew coffee until someone answered three riddles about quarterly KPIs."
   },
   {
     "id": "starter-06",
-    "genre": "Cosmic",
-    "text": "Captain Vega found a glowing compass inside a meteor that always pointed toward tomorrow."
+    "genre": "Office Sci-Fi",
+    "text": "The company chat bot suddenly scheduled a mandatory all-hands meeting with the subject line: 'We Need to Talk About Your Deadlines.'"
   },
   {
     "id": "starter-07",
-    "genre": "Mystery",
-    "text": "A handwritten postcard arrived from my future self with only four words: do not open Tuesday."
+    "genre": "Office Drama",
+    "text": "The elevator stopped cleanly between Floor 12 and Floor 13 with the entire marketing team, two interns, and one very nervous VP inside."
   },
   {
     "id": "starter-08",
-    "genre": "Sci-Fi",
-    "text": "The vending machine on Deck 9 started dispensing bottled memories instead of iced coffee."
+    "genre": "Office Comedy",
+    "text": "HR accidentally sent the secret office party budget to the entire company instead of the new dress code policy."
   },
   {
     "id": "starter-09",
-    "genre": "Comedy",
-    "text": "My newly assembled robot butler insisted that socks must be worn on hands for maximum efficiency."
+    "genre": "Office Mystery",
+    "text": "Every sticky note on my desk had been rearranged overnight into a detailed map leading straight to the server room."
   },
   {
     "id": "starter-10",
-    "genre": "Fantasy",
-    "text": "A tiny dragon curled up inside the lighthouse lantern and refused to wake up until someone told a riddle."
+    "genre": "Office Comedy",
+    "text": "During the annual performance review, the office plant was accidentally promoted to Senior Project Coordinator."
   },
   {
     "id": "starter-11",
-    "genre": "Cosmic",
-    "text": "Two rival astronauts discovered they had accidentally landed on the exact same uncharted moon."
+    "genre": "Office Sci-Fi",
+    "text": "When I swiped my employee keycard at the front lobby, the turnstile greeted me by a completely different name and unlocked the penthouse floor."
   },
   {
     "id": "starter-12",
-    "genre": "Mystery",
-    "text": "The museum's oldest painting winked at the security guard right before the power went out."
+    "genre": "Office Drama",
+    "text": "An anonymous calendar invite titled 'Do Not Tell Finance' popped up on every screen in the engineering department at once."
   },
   {
     "id": "starter-13",
-    "genre": "Sci-Fi",
-    "text": "Every smartphone on Earth buzzed at once with a calendar invite titled: Galactic Orientation."
+    "genre": "Office Comedy",
+    "text": "The office chair race down the hallway was going smoothly until the regional director stepped out of the stairwell holding a tray of lattes."
   },
   {
     "id": "starter-14",
-    "genre": "Comedy",
-    "text": "The neighborhood cat somehow figured out the Wi-Fi password and ordered forty boxes of sardines."
+    "genre": "Office Mystery",
+    "text": "We found a hidden hallway behind the supply closet stacked floor-to-ceiling with vintage 1990s monitors still running an unknown spreadsheet."
   },
   {
     "id": "starter-15",
-    "genre": "Fantasy",
-    "text": "Behind the waterfall sat a cozy tea shop run by a retired wizard who only accepted stories as payment."
+    "genre": "Office Comedy",
+    "text": "Someone replaced all the ergonomic desk chairs with giant bouncy yoga balls right before the board of directors arrived for a tour."
   },
   {
     "id": "starter-16",
-    "genre": "Cosmic",
-    "text": "A paper airplane drifted past the space station window with a glowing constellation map drawn inside."
+    "genre": "Office Drama",
+    "text": "Just as I hit 'Reply All' on a brutally honest email about Monday standups, the office Wi-Fi froze at ninety-nine percent sent."
   },
   {
     "id": "starter-17",
-    "genre": "Mystery",
-    "text": "The train stopped at a misty station that was not printed on any map in the conductor's pocket."
+    "genre": "Office Mystery",
+    "text": "Every clock on the seventh floor stopped at 4:59 PM on Friday, and the receptionist swore it had been Friday for three days straight."
   },
   {
     "id": "starter-18",
-    "genre": "Sci-Fi",
-    "text": "Our translator earpieces suddenly started picking up dramatic gossip from the office houseplants."
+    "genre": "Office Sci-Fi",
+    "text": "The breakroom vending machine started dispensing handwritten career advice instead of pretzels whenever you pressed B4."
   },
   {
     "id": "starter-19",
-    "genre": "Comedy",
-    "text": "At the annual pancake championship, the secret ingredient turned out to be mildly magnetic."
+    "genre": "Office Comedy",
+    "text": "Our team's 'casual Friday' memo had a typo that read 'costume Friday', and only the new hire showed up dressed as a full-sized astronaut."
   },
   {
     "id": "starter-20",
-    "genre": "Fantasy",
-    "text": "Whoever stepped on the silver cobblestone could hear the whispers of every traveler from the last century."
+    "genre": "Office Drama",
+    "text": "A single golden envelope sat on the empty conference table with a note: 'Whoever solves the missing Q3 report gets Friday off.'"
   },
   {
     "id": "starter-21",
-    "genre": "Cosmic",
-    "text": "The nebula shimmered like neon rain as our ship's navigation AI declared it was taking a detour."
+    "genre": "Office Mystery",
+    "text": "The night janitor left a polite note on the whiteboard asking why the photocopier was whispering in Morse code after midnight."
   },
   {
     "id": "starter-22",
-    "genre": "Mystery",
-    "text": "Inside the abandoned arcade, one dusty cabinet was still powered on with my name at the top of the leaderboard."
+    "genre": "Office Comedy",
+    "text": "During a serious video call with international clients, my coworker's cat walked across the keyboard and approved a two-million-dollar invoice."
   },
   {
     "id": "starter-23",
-    "genre": "Sci-Fi",
-    "text": "Gravity vanished for exactly seven seconds every Friday afternoon, and nobody knew why."
+    "genre": "Office Sci-Fi",
+    "text": "Our noise-canceling office headphones glitched during standup and started translating every corporate buzzword into brutal honesty."
   },
   {
     "id": "starter-24",
-    "genre": "Comedy",
-    "text": "The treasure map we found in the attic led straight to the rival bakery's secret cinnamon roll vault."
+    "genre": "Office Drama",
+    "text": "At 8:55 AM, the fire alarm chirped once, the glass doors locked for a drill, and the CEO announced an unexpected treasure hunt across the building."
   }
 ]

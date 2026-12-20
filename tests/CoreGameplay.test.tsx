@@ -399,5 +399,78 @@ describe('Epic 5: Core Gameplay — Git-Commit Story & Host Console (US-5.1 to U
       expect(screen.getByTestId('view-only-countdown')).toHaveTextContent('00:25');
       expect(screen.queryByRole('button', { name: /^submit$/i })).not.toBeInTheDocument();
     });
+
+    it('keeps the timer paused when no random word is rolled until Host clicks START TURN', async () => {
+      vi.useFakeTimers();
+      const host = makePlayer(usePlayerStore.getState().id, 'PauseHost', true);
+      const guest = makePlayer('guest-pause', 'PauseGuest', false);
+      const lobby: PartyLobby = {
+        code: '717171',
+        hostId: host.id,
+        players: [host, guest],
+        status: 'in-progress',
+        settings: { turnTimer: 30, randomWordEnabled: false, wordSpawnChance: 100 },
+        createdAt: Date.now(),
+        openingSentence: { id: 's-office', genre: 'Office Comedy', text: 'The office printer spat out a memo.' },
+        gameplay: {
+          round: 1,
+          turnOrder: [host.id, guest.id],
+          currentTurnIndex: 0,
+          phase: 'word-decision',
+          rolledWord: null,
+          wordDecision: 'none',
+          turnStartedAt: null,
+          commits: [],
+          usedWordIds: [],
+        },
+      };
+      __seedLocalRoomForTest(lobby);
+      useLobbyStore.setState({ lobby });
+      useNavigationStore.getState().setActiveScreen('gameplay');
+
+      render(<App />);
+
+      // Timer stays paused even as time advances before START TURN
+      expect(screen.getByTestId('timer-paused-badge')).toHaveTextContent('TIMER PAUSED (00:30)');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(screen.getByTestId('timer-paused-badge')).toHaveTextContent('TIMER PAUSED (00:30)');
+
+      // Clicking START TURN activates the turn and starts the countdown
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /^start turn$/i }));
+      });
+      expect(screen.getByTestId('turn-countdown')).toHaveTextContent('00:30');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(screen.getByTestId('turn-countdown')).toHaveTextContent('00:27');
+    });
+
+    it('supports 1-word easy, 2-word medium (e.g. blue umbrella), and 3-4 word hard phrases with meanings', () => {
+      const words = getAllVocabularyWords();
+      const easy = words.filter((w) => w.difficulty === 'easy');
+      const medium = words.filter((w) => w.difficulty === 'medium');
+      const hard = words.filter((w) => w.difficulty === 'hard');
+
+      expect(easy.length).toBeGreaterThanOrEqual(10);
+      expect(medium.length).toBeGreaterThanOrEqual(10);
+      expect(hard.length).toBeGreaterThanOrEqual(10);
+
+      expect(easy.every((w) => w.word.trim().split(/\s+/).length === 1 && w.definition.length > 0)).toBe(true);
+      expect(medium.every((w) => w.word.trim().split(/\s+/).length === 2 && w.definition.length > 0)).toBe(true);
+      expect(
+        hard.every((w) => {
+          const count = w.word.trim().split(/\s+/).length;
+          return count >= 3 && count <= 4 && w.definition.length > 0;
+        }),
+      ).toBe(true);
+      expect(medium.some((w) => w.word === 'blue umbrella')).toBe(true);
+
+      expect(containsTargetWord('She opened her blue umbrella by the lobby door.', 'blue umbrella')).toBe(true);
+      expect(containsTargetWord('The promotion came out of the blue!', 'out of the blue')).toBe(true);
+      expect(containsTargetWord('She carried a blue bag and an umbrella.', 'blue umbrella')).toBe(false);
+    });
   });
 });

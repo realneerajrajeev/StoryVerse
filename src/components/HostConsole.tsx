@@ -11,11 +11,28 @@ export interface HostConsoleProps {
   gameplay: GameplayState;
   activePlayer: Player | null;
   turnTimerSeconds: number;
+  onStartTurn: () => void;
   onAcceptWord: () => void;
   onSkipWord: () => void;
   onSubmitSentence: (sentence: string, timedOut?: boolean) => void;
   onNextRound: () => void;
   onEndStory: () => void;
+}
+
+function formatSpeechError(code: string): string {
+  switch (code) {
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'Microphone permission denied — allow mic access in browser settings or use Text Mode.';
+    case 'audio-capture':
+      return 'No microphone detected — check your mic connection or use Text Mode.';
+    case 'network':
+      return 'Browser speech recognition needs an active connection — use Text Mode.';
+    case 'no-speech':
+      return 'No speech detected yet — speak clearly or use Text Mode.';
+    default:
+      return 'Voice capture interrupted — you can edit or type in Text Mode.';
+  }
 }
 
 function formatTimer(seconds: number): string {
@@ -31,6 +48,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
   gameplay,
   activePlayer,
   turnTimerSeconds,
+  onStartTurn,
   onAcceptWord,
   onSkipWord,
   onSubmitSentence,
@@ -52,9 +70,13 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
   const latestTranscriptRef = useRef('');
   const timedOutTurnKeyRef = useRef<string | null>(null);
 
-  const stopSpeech = () => {
+  const stopSpeech = (abort = false) => {
     if (speechSessionRef.current) {
-      speechSessionRef.current.stop();
+      if (abort) {
+        speechSessionRef.current.abort();
+      } else {
+        speechSessionRef.current.stop();
+      }
       speechSessionRef.current = null;
     }
     setIsRecording(false);
@@ -62,7 +84,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
 
   // Reset local inputs & start countdown immediately when active-turn begins
   useEffect(() => {
-    stopSpeech();
+    stopSpeech(true);
     setTextInput('');
     setInputHint(null);
     setVoiceTranscript('');
@@ -86,7 +108,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
 
     return () => {
       clearInterval(intervalId);
-      stopSpeech();
+      stopSpeech(true);
     };
   }, [gameplay.phase, activeTurnKey, turnTimerSeconds]);
 
@@ -116,12 +138,18 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
       onTranscript: (transcript) => {
         latestTranscriptRef.current = transcript;
         setVoiceTranscript(transcript);
+        setTextInput(transcript);
+        setInputHint(null);
       },
-      onError: () => {
-        setInputHint('Voice capture interrupted — you can type in Text Mode.');
-        setIsRecording(false);
+      onError: (code) => {
+        setInputHint(formatSpeechError(code));
+        if (code !== 'no-speech') {
+          speechSessionRef.current = null;
+          setIsRecording(false);
+        }
       },
       onEnd: () => {
+        speechSessionRef.current = null;
         setIsRecording(false);
       },
     });
@@ -134,8 +162,8 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
   };
 
   const handleEndVoice = () => {
-    stopSpeech();
-    const captured = latestTranscriptRef.current.trim();
+    const captured = latestTranscriptRef.current.trim() || textInput.trim();
+    stopSpeech(false);
     if (!captured) {
       setInputHint('No speech detected yet — try again or use Text Mode.');
       return;
@@ -145,12 +173,12 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
 
   const handleTextSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = textInput.trim();
+    const trimmed = textInput.trim() || latestTranscriptRef.current.trim();
     if (!trimmed) {
       setInputHint('Enter a sentence to continue the story.');
       return;
     }
-    stopSpeech();
+    stopSpeech(true);
     setInputHint(null);
     onSubmitSentence(trimmed, false);
   };
@@ -178,6 +206,38 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
               </PixelButton>
               <PixelButton variant="primary" onClick={onEndStory} className="w-full sm:w-auto">
                 END &amp; SCORE STORY
+              </PixelButton>
+            </div>
+          </div>
+        )}
+
+        {/* Ready-to-Start Phase when NO random word is rolled (timer paused until Host clicks START TURN) */}
+        {gameplay.phase === 'word-decision' && !gameplay.rolledWord && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-pixel text-[0.65rem] sm:text-xs uppercase text-electric-cyan">
+                ACTIVE SPEAKER: <span className="text-pure-white">{activePlayer?.name}</span>
+              </div>
+              <span
+                data-testid="timer-paused-badge"
+                className="border border-slate-pillar bg-midnight-navy px-2.5 py-1 font-pixel text-[0.6rem] uppercase text-muted-star"
+              >
+                TIMER PAUSED ({formatTimer(turnTimerSeconds)})
+              </span>
+            </div>
+
+            <div className="flex flex-col items-start justify-between gap-3 border-2 border-slate-pillar bg-midnight-navy p-3 sm:flex-row sm:items-center">
+              <div>
+                <div className="font-pixel text-xs uppercase text-sky-glow">
+                  NO RANDOM WORD THIS TURN
+                </div>
+                <p className="mt-1 font-silk text-xs sm:text-sm text-muted-star">
+                  Press START TURN when {activePlayer?.name ?? 'the player'} is ready (+3 PTS for a valid sentence).
+                </p>
+              </div>
+
+              <PixelButton variant="primary" onClick={onStartTurn} className="w-full sm:w-auto">
+                START TURN
               </PixelButton>
             </div>
           </div>

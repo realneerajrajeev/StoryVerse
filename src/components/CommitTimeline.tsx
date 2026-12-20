@@ -15,10 +15,16 @@ function escapeRegExp(value: string): string {
 
 function renderSentenceWithHighlight(sentence: string, wordToHighlight: string | null): React.ReactNode {
   if (!wordToHighlight) return sentence;
-  const regex = new RegExp(`(\\b${escapeRegExp(wordToHighlight)}\\b)`, 'gi');
+  const normalizedTarget = wordToHighlight.trim().replace(/\s+/g, ' ').toLowerCase();
+  const phrasePattern = wordToHighlight
+    .trim()
+    .split(/\s+/)
+    .map(escapeRegExp)
+    .join('\\s+');
+  const regex = new RegExp(`(\\b${phrasePattern}\\b)`, 'gi');
   const parts = sentence.split(regex);
   return parts.map((part, idx) => {
-    if (part.toLowerCase() === wordToHighlight.toLowerCase()) {
+    if (part.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedTarget) {
       return (
         <mark
           key={idx}

@@ -56,7 +56,11 @@ function escapeRegExp(value: string): string {
 export function containsTargetWord(sentence: string, word: string): boolean {
   const trimmedWord = word.trim();
   if (!trimmedWord || !sentence.trim()) return false;
-  const regex = new RegExp(`\\b${escapeRegExp(trimmedWord)}\\b`, 'i');
+  const phrasePattern = trimmedWord
+    .split(/\s+/)
+    .map(escapeRegExp)
+    .join('\\s+');
+  const regex = new RegExp(`\\b${phrasePattern}\\b`, 'i');
   return regex.test(sentence);
 }
 
@@ -109,10 +113,10 @@ export function createInitialGameplayState(
     round: 1,
     turnOrder,
     currentTurnIndex: 0,
-    phase: rolledWord ? 'word-decision' : 'active-turn',
+    phase: 'word-decision',
     rolledWord,
     wordDecision: rolledWord ? null : 'none',
-    turnStartedAt: rolledWord ? null : Date.now(),
+    turnStartedAt: null,
     commits: [],
     usedWordIds: rolledWord ? [rolledWord.id] : [],
   };
@@ -138,10 +142,10 @@ export function advanceToNextTurnOrRoundEnd(
   return {
     ...gameplay,
     currentTurnIndex: nextIndex,
-    phase: rolledWord ? 'word-decision' : 'active-turn',
+    phase: 'word-decision',
     rolledWord,
     wordDecision: rolledWord ? null : 'none',
-    turnStartedAt: rolledWord ? null : Date.now(),
+    turnStartedAt: null,
     usedWordIds: rolledWord
       ? [...gameplay.usedWordIds, rolledWord.id]
       : gameplay.usedWordIds,
@@ -164,10 +168,10 @@ export function startNextRoundState(
     round: gameplay.round + 1,
     turnOrder,
     currentTurnIndex: 0,
-    phase: rolledWord ? 'word-decision' : 'active-turn',
+    phase: 'word-decision',
     rolledWord,
     wordDecision: rolledWord ? null : 'none',
-    turnStartedAt: rolledWord ? null : Date.now(),
+    turnStartedAt: null,
     usedWordIds: rolledWord
       ? [...gameplay.usedWordIds, rolledWord.id]
       : gameplay.usedWordIds,
