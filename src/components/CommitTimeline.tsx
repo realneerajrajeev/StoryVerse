@@ -70,10 +70,10 @@ export const CommitTimeline: React.FC<CommitTimelineProps> = ({ commits }) => {
       aria-label="Story commit timeline"
       className="relative pl-6 sm:pl-8"
     >
-      {/* Straight glowing vertical cyan Git-commit line */}
+      {/* Straight glowing vertical cyan Git-commit line with animated energy flow */}
       <div
         aria-hidden="true"
-        className="absolute bottom-2 left-2.5 top-2 w-1 bg-electric-cyan shadow-[0_0_12px_rgba(56,189,248,0.65)] sm:left-3.5"
+        className="animate-timeline-flow absolute bottom-2 left-2.5 top-2 w-1 bg-electric-cyan shadow-[0_0_14px_rgba(56,189,248,0.75)] sm:left-3.5"
       />
 
       <ol className="space-y-4">

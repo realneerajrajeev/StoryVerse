@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { AvatarDisplay } from '../components/AvatarDisplay';
 import { PartySettingsPanel } from '../components/PartySettingsPanel';
 import { PixelButton } from '../components/PixelButton';
@@ -147,10 +148,17 @@ export const LobbyScreen: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {lobby.players.map((player) => (
-                <div
+              {lobby.players.map((player, idx) => (
+                <motion.div
                   key={player.id}
-                  className="flex items-center justify-between gap-3 border-2 border-slate-pillar bg-space-black/80 p-3"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, delay: Math.min(idx * 0.04, 0.3) }}
+                  className={`flex items-center justify-between gap-3 border-2 bg-space-black/80 p-3 transition-colors ${
+                    player.isReady
+                      ? 'border-success-mint/70 shadow-[0_0_12px_rgba(74,222,128,0.18)]'
+                      : 'border-slate-pillar'
+                  }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <AvatarDisplay
@@ -176,13 +184,13 @@ export const LobbyScreen: React.FC = () => {
                   <span
                     className={`shrink-0 border px-2 py-1 font-pixel text-[0.55rem] uppercase ${
                       player.isReady
-                        ? 'border-success-mint bg-success-mint/15 text-success-mint'
+                        ? 'border-success-mint bg-success-mint/15 text-success-mint shadow-[0_0_8px_rgba(74,222,128,0.3)]'
                         : 'border-slate-pillar bg-midnight-navy text-muted-star'
                     }`}
                   >
                     {player.isReady ? 'READY' : 'WAITING...'}
                   </span>
-                </div>
+                </motion.div>
               ))}
             </div>
           </div>
@@ -203,7 +211,7 @@ export const LobbyScreen: React.FC = () => {
                   variant="primary"
                   disabled={!startGate.canStart}
                   onClick={() => void handleStartGame()}
-                  className="w-full sm:flex-1 py-3.5"
+                  className={`w-full sm:flex-1 py-3.5 ${startGate.canStart ? 'animate-cta-pulse' : ''}`}
                 >
                   START GAME
                 </PixelButton>

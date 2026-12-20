@@ -39,6 +39,38 @@ export function isSpeechRecognitionSupported(): boolean {
   return getSpeechRecognitionCtor() !== null;
 }
 
+export function canRequestMicrophonePermission(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.mediaDevices?.getUserMedia === 'function'
+  );
+}
+
+export async function requestMicrophonePermission(): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    return { ok: false, error: 'insecure-context' };
+  }
+  if (!canRequestMicrophonePermission()) {
+    return { ok: true };
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    return { ok: true };
+  } catch (err) {
+    const name = err instanceof Error ? err.name : '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      return { ok: false, error: 'not-allowed' };
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      return { ok: false, error: 'audio-capture' };
+    }
+    return { ok: false, error: 'mic-error' };
+  }
+}
+
 export interface SpeechSessionCallbacks {
   onTranscript: (transcript: string) => void;
   onError?: (error: string) => void;

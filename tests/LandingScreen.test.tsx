@@ -156,17 +156,17 @@ describe('Epic 1: Landing Page & Navigation', () => {
   });
 
   describe('US-1.3 — Cosmic Pixel-Art Presentation & Accessibility', () => {
-    it('renders decorative StarfieldBg as aria-hidden, corner star-bullet feature callouts, and single H1', () => {
+    it('renders decorative StarfieldBg as aria-hidden, single H1, and clean footer without corner feature callouts', () => {
       render(<LandingScreen />);
 
       const starfield = screen.getByTestId('starfield-bg');
       expect(starfield).toHaveAttribute('aria-hidden', 'true');
 
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-      expect(screen.getByText(/100% local play/i)).toBeInTheDocument();
-      expect(screen.getByText(/voice & text turn modes/i)).toBeInTheDocument();
-      expect(screen.getByText(/git-commit live story timeline/i)).toBeInTheDocument();
-      expect(screen.getByText(/critics score & best line awards/i)).toBeInTheDocument();
+      expect(screen.queryByText(/100% local play/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/voice & text turn modes/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/git-commit live story timeline/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/critics score & best line awards/i)).not.toBeInTheDocument();
     });
 
     it('closes the entry modal when pressing Escape', async () => {

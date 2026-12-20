@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GameplayState, Player } from '../types/game';
 import {
+  canRequestMicrophonePermission,
   createSpeechSession,
   isSpeechRecognitionSupported,
+  requestMicrophonePermission,
   type SpeechSession,
 } from '../utils/speechRecognition';
 import { PixelButton } from './PixelButton';
@@ -21,17 +23,19 @@ export interface HostConsoleProps {
 
 function formatSpeechError(code: string): string {
   switch (code) {
+    case 'insecure-context':
+      return 'Microphone requires HTTPS or http://localhost — open on localhost/HTTPS or use Text Mode.';
     case 'not-allowed':
     case 'service-not-allowed':
-      return 'Microphone permission denied — allow mic access in browser settings or use Text Mode.';
+      return 'Microphone permission denied — click the lock/mic icon in your browser address bar to allow access, or use Text Mode.';
     case 'audio-capture':
-      return 'No microphone detected — check your mic connection or use Text Mode.';
+      return 'No microphone detected — check your audio input device or use Text Mode.';
     case 'network':
-      return 'Browser speech recognition needs an active connection — use Text Mode.';
+      return 'Browser speech-to-text service could not be reached (Chrome/Edge require internet; Brave blocks Web Speech). Try Chrome/Edge or use Text Mode.';
     case 'no-speech':
-      return 'No speech detected yet — speak clearly or use Text Mode.';
+      return 'No speech detected yet — speak clearly into your mic or use Text Mode.';
     default:
-      return 'Voice capture interrupted — you can edit or type in Text Mode.';
+      return `Voice capture interrupted (${code}) — you can edit or type in Text Mode.`;
   }
 }
 
@@ -60,6 +64,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
   const [inputHint, setInputHint] = useState<string | null>(null);
   const [timerState, setTimerState] = useState({ turnKey: activeTurnKey, secondsLeft: turnTimerSeconds });
   const [isRecording, setIsRecording] = useState(false);
+  const [isRequestingMic, setIsRequestingMic] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState('');
 
   const secondsLeft =
@@ -85,6 +90,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
   // Reset local inputs & start countdown immediately when active-turn begins
   useEffect(() => {
     stopSpeech(true);
+    setIsRequestingMic(false);
     setTextInput('');
     setInputHint(null);
     setVoiceTranscript('');
@@ -128,12 +134,7 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
     }
   }, [timerState, activeTurnKey, gameplay.phase, onSubmitSentence]);
 
-  const handleStartVoice = () => {
-    if (!speechSupported || isRecording) return;
-    setInputHint(null);
-    setVoiceTranscript('');
-    latestTranscriptRef.current = '';
-
+  const startSpeechSession = () => {
     const session = createSpeechSession({
       onTranscript: (transcript) => {
         latestTranscriptRef.current = transcript;
@@ -159,6 +160,30 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
       setIsRecording(true);
       session.start();
     }
+  };
+
+  const handleStartVoice = () => {
+    if (!speechSupported || isRecording || isRequestingMic) return;
+    setInputHint(null);
+    setVoiceTranscript('');
+    latestTranscriptRef.current = '';
+
+    // Explicitly request microphone permission in real browsers so the browser
+    // permission prompt always appears and denied/missing-mic errors are surfaced clearly.
+    if (canRequestMicrophonePermission()) {
+      setIsRequestingMic(true);
+      void requestMicrophonePermission().then((perm) => {
+        setIsRequestingMic(false);
+        if (!perm.ok) {
+          setInputHint(formatSpeechError(perm.error));
+          return;
+        }
+        startSpeechSession();
+      });
+      return;
+    }
+
+    startSpeechSession();
   };
 
   const handleEndVoice = () => {
@@ -309,7 +334,9 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
               <div
                 data-testid="turn-countdown"
                 className={`font-silk text-xl sm:text-2xl font-bold tracking-[0.12em] ${
-                  secondsLeft < 10 ? 'text-warning-amber' : 'text-electric-cyan'
+                  secondsLeft < 10
+                    ? 'animate-pulse text-warning-amber drop-shadow-[0_0_12px_rgba(251,191,36,0.75)]'
+                    : 'text-electric-cyan drop-shadow-[0_0_10px_rgba(56,189,248,0.5)]'
                 }`}
               >
                 {formatTimer(secondsLeft)}
@@ -347,10 +374,11 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
                   ) : (
                     <PixelButton
                       variant="secondary"
+                      disabled={isRequestingMic}
                       onClick={handleStartVoice}
                       className="flex-1 sm:flex-none"
                     >
-                      START VOICE
+                      {isRequestingMic ? 'ALLOW MIC...' : 'START VOICE'}
                     </PixelButton>
                   )
                 )}
@@ -358,9 +386,14 @@ export const HostConsole: React.FC<HostConsoleProps> = ({
             </form>
 
             {isRecording && (
-              <p className="font-silk text-xs text-electric-cyan">
-                Listening: {voiceTranscript || '...'}
-              </p>
+              <div className="flex items-center gap-2 font-silk text-xs text-electric-cyan">
+                <span className="inline-flex items-end gap-0.5" aria-hidden="true">
+                  <span className="h-2.5 w-1 animate-pulse bg-penalty-coral" />
+                  <span className="h-3.5 w-1 animate-pulse bg-electric-cyan [animation-delay:120ms]" />
+                  <span className="h-2 w-1 animate-pulse bg-sky-glow [animation-delay:240ms]" />
+                </span>
+                <span>Listening: {voiceTranscript || '...'}</span>
+              </div>
             )}
 
             {!speechSupported && (

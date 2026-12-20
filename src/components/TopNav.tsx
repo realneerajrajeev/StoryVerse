@@ -25,23 +25,29 @@ export const GAME_TABS: GameTab[] = [
 
 export const TopNav: React.FC<TopNavProps> = ({ onLockedTabClick, onPlayNow }) => {
   return (
-    <header className="relative z-20 w-full border-b-2 border-slate-pillar/80 bg-space-black/80 backdrop-blur-[2px]">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        {/* Left: STORYVERSE Brand */}
+    <header className="relative z-20 w-full bg-gradient-to-b from-space-black/90 via-space-black/55 to-transparent">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
+        {/* Left: ST[✦]RYVERSE Brand matching reference screenshot */}
         <a
           href="#top"
-          className="flex items-center gap-2 font-pixel text-xs sm:text-sm uppercase tracking-wider text-pure-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
+          className="group flex items-center gap-0.5 font-pixel text-xs sm:text-sm uppercase tracking-[0.14em] text-pure-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
         >
-          <PixelStarIcon className="h-4 w-4 text-electric-cyan" />
-          <span>STORYVERSE</span>
+          <span className="sr-only">STORYVERSE</span>
+          <span aria-hidden="true" className="inline-flex items-center gap-0.5">
+            <span>ST</span>
+            <span className="mx-0.5 inline-flex h-5 w-5 items-center justify-center border-2 border-electric-cyan bg-midnight-navy/90 shadow-[0_0_12px_rgba(56,189,248,0.55)] transition-transform group-hover:scale-110">
+              <PixelStarIcon className="h-3 w-3 text-sky-glow" />
+            </span>
+            <span>RYVERSE</span>
+          </span>
         </a>
 
-        {/* Right on mobile, right on desktop: PLAY NOW CTA */}
+        {/* Right: PLAY NOW CTA */}
         <div className="order-2 md:order-3">
           <PixelButton
             variant="primary"
             onClick={onPlayNow}
-            className="px-3 py-2 text-[0.65rem] sm:px-4 sm:py-2.5 sm:text-[0.75rem]"
+            className="px-4 py-2 text-[0.65rem] sm:px-5 sm:py-2.5 sm:text-[0.72rem]"
           >
             PLAY NOW
           </PixelButton>
@@ -50,7 +56,7 @@ export const TopNav: React.FC<TopNavProps> = ({ onLockedTabClick, onPlayNow }) =
         {/* Center: Game Selection Tabs */}
         <nav
           aria-label="Game selection"
-          className="order-3 flex w-full items-center justify-center gap-2 border-t-2 border-slate-pillar/60 pt-2.5 md:order-2 md:w-auto md:border-t-0 md:pt-0"
+          className="order-3 flex w-full items-center justify-center gap-5 pt-2 md:order-2 md:w-auto md:pt-0"
         >
           {GAME_TABS.map((tab) => {
             if (tab.status === 'active') {
@@ -59,9 +65,13 @@ export const TopNav: React.FC<TopNavProps> = ({ onLockedTabClick, onPlayNow }) =
                   key={tab.id}
                   type="button"
                   aria-current="page"
-                  className="relative flex items-center gap-1.5 border-b-2 border-sky-glow bg-midnight-navy/90 px-3 py-2 font-pixel text-[0.6rem] sm:text-[0.7rem] uppercase tracking-wide text-electric-cyan shadow-[0_0_12px_rgba(56,189,248,0.3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
+                  className="relative pb-1.5 font-pixel text-[0.6rem] sm:text-[0.72rem] uppercase tracking-[0.1em] text-sky-glow transition-colors hover:text-pure-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
                 >
                   <span>{tab.label}</span>
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-0 left-0 right-0 h-[3px] bg-electric-cyan shadow-[0_0_12px_rgba(56,189,248,0.9)]"
+                  />
                 </button>
               );
             }
@@ -72,12 +82,12 @@ export const TopNav: React.FC<TopNavProps> = ({ onLockedTabClick, onPlayNow }) =
                 type="button"
                 aria-disabled="true"
                 onClick={() => onLockedTabClick(tab.lockedMessage ?? 'Coming in Phase 2!')}
-                className="flex items-center gap-1.5 border-2 border-slate-pillar bg-midnight-navy/40 px-2.5 py-1.5 font-pixel text-[0.58rem] sm:text-[0.68rem] uppercase tracking-wide text-muted-star opacity-75 transition-opacity hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
+                className="flex items-center gap-1.5 pb-1.5 font-pixel text-[0.58rem] sm:text-[0.68rem] uppercase tracking-[0.08em] text-muted-star/80 transition-all hover:text-pure-white/90 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow"
               >
                 <PixelPadlockIcon className="h-3 w-3 text-muted-star" />
                 <span>{tab.label}</span>
                 {tab.badge && (
-                  <span className="border border-slate-pillar bg-space-black px-1.5 py-0.5 font-pixel text-[0.5rem] text-muted-star">
+                  <span className="border border-slate-pillar bg-midnight-navy/70 px-1.5 py-0.5 font-pixel text-[0.48rem] text-muted-star">
                     {tab.badge}
                   </span>
                 )}

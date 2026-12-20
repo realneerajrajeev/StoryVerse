@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { StarfieldBg } from '../components/StarfieldBg';
@@ -157,7 +158,7 @@ export const VotingScreen: React.FC = () => {
             data-testid="voting-countdown"
             className={`font-silk text-4xl sm:text-5xl font-bold tracking-[0.15em] ${
               secondsLeft <= 2 && !voteState?.isResolved
-                ? 'text-warning-amber'
+                ? 'animate-pulse text-warning-amber drop-shadow-[0_0_18px_rgba(251,191,36,0.75)]'
                 : 'text-electric-cyan drop-shadow-[0_0_16px_rgba(56,189,248,0.55)]'
             }`}
           >
@@ -193,26 +194,35 @@ export const VotingScreen: React.FC = () => {
         {/* 2x2 Grid of Chunky Cosmic-Navy Starter Cards */}
         {voteState && (
           <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
-            {voteState.options.map((option) => {
+            {voteState.options.map((option, idx) => {
               const voteCount = counts[option.id] ?? 0;
               const isSelected = mySelectedId === option.id;
               const isWinner =
                 voteState.isResolved && voteState.winningStarterId === option.id;
 
               return (
-                <button
+                <motion.button
                   key={option.id}
                   type="button"
                   disabled={isLocked}
                   aria-pressed={isSelected}
                   onClick={() => handleVote(option.id)}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{
+                    opacity: voteState.isResolved && !isWinner ? 0.45 : 1,
+                    y: 0,
+                    scale: isWinner ? 1.02 : 1,
+                  }}
+                  whileHover={!isLocked ? { y: -3 } : undefined}
+                  whileTap={!isLocked ? { scale: 0.98 } : undefined}
+                  transition={{ duration: 0.22, delay: idx * 0.05 }}
                   className={`flex flex-col justify-between gap-4 border-2 p-5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-glow disabled:cursor-default ${
                     isWinner
-                      ? 'border-success-mint bg-midnight-navy shadow-[0_0_24px_rgba(74,222,128,0.45)]'
+                      ? 'border-success-mint bg-midnight-navy shadow-[0_0_28px_rgba(74,222,128,0.55)]'
                       : isSelected
-                        ? 'border-sky-glow bg-midnight-navy shadow-[0_0_20px_rgba(124,200,255,0.4)]'
-                        : 'border-slate-pillar bg-midnight-navy/90 hover:border-electric-cyan/80'
-                  } ${voteState.isResolved && !isWinner ? 'opacity-45' : ''}`}
+                        ? 'border-sky-glow bg-midnight-navy shadow-[0_0_22px_rgba(124,200,255,0.45)]'
+                        : 'border-slate-pillar bg-midnight-navy/90 hover:border-electric-cyan/90 hover:shadow-[0_0_16px_rgba(56,189,248,0.25)]'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="border border-slate-pillar bg-space-black/80 px-2 py-0.5 font-pixel text-[0.55rem] uppercase text-muted-star">
@@ -241,7 +251,7 @@ export const VotingScreen: React.FC = () => {
                   <p className="font-silk text-base sm:text-lg leading-relaxed text-pure-white">
                     &ldquo;{option.text}&rdquo;
                   </p>
-                </button>
+                </motion.button>
               );
             })}
           </div>

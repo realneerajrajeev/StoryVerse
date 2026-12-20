@@ -29,21 +29,58 @@
   border: 2px solid #38bdf8;
   box-shadow:
     0 0 0 2px #040712,
-    0 0 18px rgba(56, 189, 248, 0.25);
+    0 0 20px rgba(56, 189, 248, 0.3);
+}
+
+/* Subtle retro arcade CRT scanline texture */
+.crt-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 3px,
+    rgba(4, 7, 18, 0.14) 3px,
+    rgba(4, 7, 18, 0.14) 4px
+  );
 }
 
 .pixel-btn-primary {
+  position: relative;
+  overflow: hidden;
   border-radius: 0px;
   background-color: #7cc8ff;
   color: #040712;
   border: 2px solid #7cc8ff;
-  box-shadow: 0 4px 0 #38bdf8;
-  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 120ms steps(4);
+  box-shadow:
+    0 4px 0 #38bdf8,
+    0 0 18px rgba(124, 200, 255, 0.25);
+  transition: transform 80ms steps(2), box-shadow 120ms steps(3), background-color 120ms steps(4);
+}
+
+.pixel-btn-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 80%
+  );
+  transform: translateX(-140%);
+  transition: transform 420ms steps(8);
+  pointer-events: none;
+}
+
+.pixel-btn-primary:hover:not(:disabled)::after {
+  transform: translateX(140%);
 }
 
 .pixel-btn-primary:hover:not(:disabled) {
-  background-color: #93d5ff;
-  box-shadow: 0 4px 0 #38bdf8, 0 0 16px rgba(124, 200, 255, 0.45);
+  background-color: #96d6ff;
+  transform: translateY(-1px);
+  box-shadow:
+    0 5px 0 #38bdf8,
+    0 0 26px rgba(124, 200, 255, 0.6);
 }
 
 .pixel-btn-primary:active:not(:disabled) {
@@ -52,17 +89,25 @@
 }
 
 .pixel-btn-secondary {
+  position: relative;
+  overflow: hidden;
   border-radius: 0px;
-  background-color: rgba(10, 19, 44, 0.85);
+  background-color: rgba(4, 7, 18, 0.78);
   color: #ffffff;
   border: 2px solid #38bdf8;
-  box-shadow: 0 4px 0 #1b2b52;
-  transition: transform 80ms steps(2), box-shadow 80ms steps(2), color 120ms steps(4);
+  box-shadow:
+    0 4px 0 #1b2b52,
+    inset 0 0 12px rgba(56, 189, 248, 0.14);
+  transition: transform 80ms steps(2), box-shadow 120ms steps(3), color 120ms steps(4), background-color 120ms steps(4);
 }
 
 .pixel-btn-secondary:hover:not(:disabled) {
   color: #7cc8ff;
-  box-shadow: 0 4px 0 #1b2b52, 0 0 16px rgba(56, 189, 248, 0.35);
+  background-color: rgba(10, 19, 44, 0.92);
+  transform: translateY(-1px);
+  box-shadow:
+    0 5px 0 #1b2b52,
+    0 0 22px rgba(56, 189, 248, 0.45);
 }
 
 .pixel-btn-secondary:active:not(:disabled) {
@@ -72,10 +117,10 @@
 
 .pixel-btn-ghost {
   border-radius: 0px;
-  background-color: rgba(10, 19, 44, 0.6);
+  background-color: rgba(10, 19, 44, 0.65);
   color: #94a3b8;
   border: 2px solid #1b2b52;
-  transition: color 120ms steps(4), border-color 120ms steps(4);
+  transition: color 120ms steps(4), border-color 120ms steps(4), transform 80ms steps(2);
 }
 
 .pixel-btn-ghost:hover:not(:disabled) {
@@ -85,45 +130,128 @@
 
 .pixel-code-pill {
   border-radius: 0px;
-  background-color: rgba(10, 19, 44, 0.85);
-  border: 2px solid #1b2b52;
+  background-color: rgba(4, 7, 18, 0.85);
+  border: 2px solid #38bdf8;
   box-shadow:
     0 0 0 2px rgba(4, 7, 18, 0.9),
-    0 4px 0 #040712;
+    0 0 18px rgba(56, 189, 248, 0.25);
 }
 
+/* Cosmic & Arcade Animations */
 @keyframes pixel-twinkle {
   0%,
   100% {
-    opacity: 0.25;
+    opacity: 0.2;
+    transform: scale(1);
   }
   50% {
     opacity: 1;
+    transform: scale(1.25);
   }
 }
 
 @keyframes portal-pulse {
   0%,
   100% {
-    opacity: 0.55;
-    transform: scale(1);
+    opacity: 0.45;
+    transform: translate(-50%, -50%) scale(0.97);
   }
   50% {
     opacity: 0.85;
-    transform: scale(1.03);
+    transform: translate(-50%, -50%) scale(1.05);
   }
 }
 
-.animate-pixel-twinkle {
-  animation: pixel-twinkle 2.8s steps(4) infinite;
+@keyframes portal-swirl {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
 }
 
-.animate-pixel-twinkle-slow {
-  animation: pixel-twinkle 4.2s steps(6) infinite;
+@keyframes ember-rise {
+  0% {
+    transform: translateY(0) translateX(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(-28vh) translateX(var(--drift-x, 12px));
+    opacity: 0;
+  }
 }
 
-.animate-portal-pulse {
-  animation: portal-pulse 3.6s steps(6) infinite;
+@keyframes shooting-star {
+  0%,
+  82% {
+    transform: translate3d(0, 0, 0) scaleX(0.2);
+    opacity: 0;
+  }
+  86% {
+    opacity: 1;
+  }
+  95% {
+    transform: translate3d(240px, 95px, 0) scaleX(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(280px, 110px, 0) scaleX(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes title-glow {
+  0%,
+  100% {
+    text-shadow:
+      0 4px 0 #040712,
+      0 0 18px rgba(56, 189, 248, 0.25);
+  }
+  50% {
+    text-shadow:
+      0 4px 0 #040712,
+      0 0 32px rgba(124, 200, 255, 0.55);
+  }
+}
+
+@keyframes cta-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 4px 0 #38bdf8,
+      0 0 16px rgba(124, 200, 255, 0.35);
+  }
+  50% {
+    box-shadow:
+      0 4px 0 #38bdf8,
+      0 0 28px rgba(56, 189, 248, 0.75);
+  }
+}
+
+@keyframes timeline-flow {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 32px;
+  }
+}
+
+@keyframes pixel-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
 }
 
 @keyframes pixel-star-fall {
@@ -143,6 +271,54 @@
   }
 }
 
+.animate-pixel-twinkle {
+  animation: pixel-twinkle 2.6s steps(4) infinite;
+}
+
+.animate-pixel-twinkle-slow {
+  animation: pixel-twinkle 4.2s steps(6) infinite;
+}
+
+.animate-portal-pulse {
+  animation: portal-pulse 4s ease-in-out infinite;
+}
+
+.animate-portal-swirl {
+  animation: portal-swirl 22s linear infinite;
+}
+
+.animate-ember-rise {
+  animation: ember-rise var(--rise-duration, 5.5s) steps(18) infinite;
+}
+
+.animate-shooting-star {
+  animation: shooting-star 9s ease-out infinite;
+}
+
+.animate-title-glow {
+  animation: title-glow 3.4s ease-in-out infinite;
+}
+
+.animate-cta-pulse {
+  animation: cta-pulse 2.4s ease-in-out infinite;
+}
+
+.animate-pixel-float {
+  animation: pixel-float 2.6s steps(4) infinite;
+}
+
+.animate-timeline-flow {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #38bdf8 0px,
+    #7cc8ff 8px,
+    #0ea5e9 16px,
+    #38bdf8 32px
+  );
+  background-size: 100% 32px;
+  animation: timeline-flow 1.4s linear infinite;
+}
+
 .animate-pixel-star-fall {
   animation: pixel-star-fall var(--fall-duration, 6s) steps(24) infinite;
 }
@@ -151,9 +327,14 @@
   .animate-pixel-twinkle,
   .animate-pixel-twinkle-slow,
   .animate-portal-pulse,
+  .animate-portal-swirl,
+  .animate-ember-rise,
+  .animate-shooting-star,
+  .animate-title-glow,
+  .animate-cta-pulse,
+  .animate-pixel-float,
+  .animate-timeline-flow,
   .animate-pixel-star-fall {
     animation: none !important;
-    opacity: 0.55;
-    transform: none;
   }
 }
