@@ -10,6 +10,8 @@ export interface GameTab {
 
 export type GameMode = '1v1-cpu' | 'group-party' | 'join-party';
 
+export type AppScreen = 'landing' | 'lobby' | 'solo-1v1';
+
 export interface EntryModalState {
   isOpen: boolean;
   mode: GameMode | null;
@@ -25,3 +27,42 @@ export interface ToastNotice {
   message: string;
   visible: boolean;
 }
+
+export type PresetAvatarId = 'astronaut' | 'wizard' | 'robot' | 'explorer' | 'cat';
+
+export interface Player {
+  id: string;
+  name: string;
+  avatarType: 'preset' | 'uploaded';
+  avatarValue: string;
+  isHost: boolean;
+  isReady: boolean;
+  points: number;
+}
+
+export interface PartySettings {
+  turnTimer: 15 | 30 | 45 | 60;
+  randomWordEnabled: boolean;
+  wordSpawnChance: 25 | 50 | 100;
+}
+
+export type LobbyStatus = 'waiting' | 'in-progress' | 'finished';
+
+export interface PartyLobby {
+  code: string;
+  hostId: string;
+  players: Player[];
+  status: LobbyStatus;
+  settings: PartySettings;
+  createdAt: number;
+}
+
+export type JoinPartyErrorCode =
+  | 'INVALID_CODE'
+  | 'NOT_FOUND'
+  | 'GAME_STARTED'
+  | 'LOBBY_FULL';
+
+export type JoinPartyResult =
+  | { ok: true; lobby: PartyLobby }
+  | { ok: false; code: JoinPartyErrorCode; message: string };

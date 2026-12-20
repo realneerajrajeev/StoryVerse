@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EntryHandoffModal } from '../components/EntryHandoffModal';
 import { PixelButton } from '../components/PixelButton';
 import { PixelStarIcon } from '../components/PixelIcons';
 import { PixelToast } from '../components/PixelToast';
+import { ProfilePartyModal } from '../components/ProfilePartyModal';
 import { QuickJoinBar } from '../components/QuickJoinBar';
 import { StarfieldBg } from '../components/StarfieldBg';
 import { TopNav } from '../components/TopNav';
@@ -134,7 +134,7 @@ export const LandingScreen: React.FC = () => {
         </div>
       </footer>
 
-      <EntryHandoffModal />
+      <ProfilePartyModal />
     </div>
   );
 };

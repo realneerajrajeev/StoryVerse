@@ -1,8 +1,10 @@
 import { create } from 'zustand';
-import type { EntryModalState, GameMode } from '../types/game';
+import type { AppScreen, EntryModalState, GameMode } from '../types/game';
 
 export interface NavigationStore {
+  activeScreen: AppScreen;
   entryModal: EntryModalState;
+  setActiveScreen: (screen: AppScreen) => void;
   openEntryModal: (mode: GameMode, prefilledCode?: string) => void;
   closeEntryModal: () => void;
 }
@@ -18,7 +20,9 @@ const initialEntryModal: EntryModalState = {
 };
 
 export const useNavigationStore = create<NavigationStore>((set) => ({
+  activeScreen: 'landing',
   entryModal: initialEntryModal,
+  setActiveScreen: (screen) => set({ activeScreen: screen }),
   openEntryModal: (mode, prefilledCode = '') =>
     set({
       entryModal: {

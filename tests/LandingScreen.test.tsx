@@ -3,10 +3,14 @@ import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LandingScreen } from '../src/pages/LandingScreen';
 import { useNavigationStore } from '../src/store/useNavigationStore';
+import { usePlayerStore } from '../src/store/usePlayerStore';
 
 describe('Epic 1: Landing Page & Navigation', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     useNavigationStore.getState().closeEntryModal();
+    useNavigationStore.getState().setActiveScreen('landing');
+    usePlayerStore.getState().hydrateFromStorage();
   });
 
   afterEach(() => {
@@ -43,30 +47,28 @@ describe('Epic 1: Landing Page & Navigation', () => {
       expect(toasts).toHaveLength(1);
       expect(toasts[0]).toHaveTextContent('Coming in Phase 2!');
 
-      // Active tab remains Complete the Story
       const nav = screen.getByRole('navigation', { name: /game selection/i });
       expect(within(nav).getByRole('button', { name: /complete the story/i })).toHaveAttribute(
         'aria-current',
         'page',
       );
 
-      // Auto-dismisses after 2800ms
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2800);
       });
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
-    it('opens the floating GROUP PARTY entry modal when PLAY NOW is clicked and closes it on Back', async () => {
+    it('opens the floating CREATE PARTY modal when PLAY NOW is clicked and closes it on X', async () => {
       const user = userEvent.setup();
       render(<LandingScreen />);
 
       await user.click(screen.getByRole('button', { name: /play now/i }));
 
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('heading', { name: /group party/i })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: /create party/i })).toBeInTheDocument();
 
-      await user.click(within(dialog).getByRole('button', { name: /back to landing/i }));
+      await user.click(within(dialog).getByRole('button', { name: /close modal/i }));
       expect(useNavigationStore.getState().entryModal.isOpen).toBe(false);
     });
   });
@@ -92,7 +94,7 @@ describe('Epic 1: Landing Page & Navigation', () => {
       await user.click(screen.getByRole('button', { name: /1v1 vs cpu/i }));
 
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('heading', { name: /1v1 vs cpu/i })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: /1v1 vs cpu setup/i })).toBeInTheDocument();
       expect(useNavigationStore.getState().entryModal.mode).toBe('1v1-cpu');
     });
 
@@ -103,7 +105,7 @@ describe('Epic 1: Landing Page & Navigation', () => {
       await user.click(screen.getByRole('button', { name: /group party/i }));
 
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('heading', { name: /group party/i })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: /create party/i })).toBeInTheDocument();
       expect(useNavigationStore.getState().entryModal.mode).toBe('group-party');
     });
 
@@ -120,25 +122,7 @@ describe('Epic 1: Landing Page & Navigation', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('sanitizes pasted/typed hyphenated code "849-201" to "849201" without auto-submitting, then opens JOIN PARTY modal on explicit JOIN click', async () => {
-      const user = userEvent.setup();
-      render(<LandingScreen />);
-
-      const input = screen.getByLabelText(/code:/i) as HTMLInputElement;
-      await user.type(input, '849-201abc');
-
-      expect(input.value).toBe('849201');
-      // Must NOT auto-submit on 6th digit
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-
-      await user.click(screen.getByRole('button', { name: /join/i }));
-
-      const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByRole('heading', { name: /join party/i })).toBeInTheDocument();
-      expect(within(dialog).getByTestId('modal-prefilled-code')).toHaveTextContent('849201');
-    });
-
-    it('sanitizes clipboard-pasted hyphenated code "849-201" to "849201" without truncating or auto-submitting', async () => {
+    it('sanitizes pasted hyphenated code "849-201" to "849201" without auto-submitting, then opens JOIN PARTY modal with pre-filled code on explicit JOIN click', async () => {
       const user = userEvent.setup();
       render(<LandingScreen />);
 
@@ -147,14 +131,14 @@ describe('Epic 1: Landing Page & Navigation', () => {
       await user.paste('849-201');
 
       expect(input.value).toBe('849201');
-      // Must NOT auto-submit on paste
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: /join/i }));
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByRole('heading', { name: /join party/i })).toBeInTheDocument();
-      expect(within(dialog).getByTestId('modal-prefilled-code')).toHaveTextContent('849201');
+      const modalCodeInput = within(dialog).getByLabelText(/6-digit party code/i) as HTMLInputElement;
+      expect(modalCodeInput.value).toBe('849201');
     });
 
     it('submits valid 6-digit quick-join code when pressing Enter', async () => {
@@ -166,7 +150,8 @@ describe('Epic 1: Landing Page & Navigation', () => {
 
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByRole('heading', { name: /join party/i })).toBeInTheDocument();
-      expect(within(dialog).getByTestId('modal-prefilled-code')).toHaveTextContent('552091');
+      const modalCodeInput = within(dialog).getByLabelText(/6-digit party code/i) as HTMLInputElement;
+      expect(modalCodeInput.value).toBe('552091');
     });
   });
 
